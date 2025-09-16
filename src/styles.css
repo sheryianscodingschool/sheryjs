@@ -1,0 +1,219 @@
+@import url("https://fonts.googleapis.com/css?family=Roboto+Mono:400,500,700");
+
+:root {
+  --tp-base-font-family: "Roboto";
+  --tp-base-background-color: hsla(230, 100%, 99%, 1);
+  --tp-base-shadow-color: hsla(0, 0%, 0%, 0.1);
+  --tp-button-background-color: hsla(230, 100%, 80%, 1);
+  --tp-button-background-color-focus: hsla(230, 100%, 80%, 1);
+  --tp-button-background-color-hover: rgb(129, 150, 255);
+  --tp-button-foreground-color: #ffffff;
+  --tp-container-background-color: hsla(230, 100%, 80%, 1);
+  --tp-container-background-color-active: hsla(230, 100%, 80%, 1);
+  --tp-container-background-color-focus: hsla(230, 100%, 80%, 1);
+  --tp-container-background-color-hover: hsla(230, 100%, 80%, 1);
+  --tp-container-foreground-color: hsla(230, 0%, 100%, 1);
+  --tp-groove-foreground-color: hsla(230, 100%, 80%, 0);
+  --tp-input-background-color: hsla(230, 21%, 53%, 0.14);
+  --tp-input-background-color-active: hsla(230, 100%, 50%, 0.08);
+  --tp-input-background-color-focus: hsla(230, 100%, 50%, 0.15);
+  --tp-input-background-color-hover: hsla(230, 100%, 50%, 0.1);
+  --tp-input-foreground-color: hsla(230, 100%, 80%, 1);
+  --tp-label-foreground-color: hsla(230, 100%, 71%, 1);
+  --tp-monitor-background-color: hsla(230, 77%, 50%, 0.09);
+  --tp-monitor-foreground-color: hsla(230, 64%, 51%, 0.5);
+}
+
+body {
+  background-color: #ffffff;
+}
+
+.___hidden {
+  visibility: hidden;
+}
+
+.tp-rotv_c {
+  padding-top: 2px !important;
+}
+
+.tp-dfwv {
+  -webkit-user-select: none;
+  /* Safari */
+  -moz-user-select: none;
+  /* Firefox */
+  -ms-user-select: none;
+  /* IE 10+ */
+  user-select: none;
+  /* Standard syntax */
+  z-index: 99999999999999999999999999;
+  padding-bottom: 15px;
+}
+
+.tp-tabv {
+  padding-bottom: 5px;
+}
+
+.tp-btnv_b {
+  border-radius: 10px !important;
+  height: 25px !important;
+}
+
+.tp-tbpv_c > .tp-cntv,
+.tp-fldv_c > .tp-cntv {
+  margin-right: 4px;
+  margin-top: 4px !important;
+}
+
+.dragger {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background-color: hsla(230, 100%, 80%, 1);
+  position: absolute;
+  right: -20px;
+  top: -20px;
+  cursor: grab;
+  border: none;
+  background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAYAAACNiR0NAAAAAXNSR0IArs4c6QAAAnVJREFUOE9dVWFKo1EMnIkeY4UW1lsoKChY0Dso6I89k0K9wwoVFCzoLRQs6CEWtmZ2k7zXfvUTa7+8vGSSSUYiHgJQftTX+JWPAL4C2I73sOcBsQS0S9qi+2aMFij9wpsiFD/SDwAfaZcAhr0F7PfWhrHRFnFvM2B7lfQE4WAA586MZ+negsh9BvCkmwA8Gu240kbihlvSg4CjgowX0vYLc5b/M13JtxVI+ZPAg+Y/J3nYi4XLRwTem/OE5H0vIaC5lB0m2e7XqVwnImYN046Rn9XrfAKD5jQ7bCy1NuoawGW94JbGi34el13+DHEPFGhGShqpobNvCFbJBiwznFh8DcpPOADGEfCvgG0C9yQna7do75q/YHsjytoxKvwN4FTAkpJn9MjbZ8jdpyDOu8nl0whPVrl5R7ih8arnyaZFpB7QaPRkU68x3p0EuaaK4NXEWzO78C8petbK3A32iwWA7lJkCTSSNgNGj11TAOdtxpMUeaGptqECequ04LMYSiJzW64BXZLWp2Aq4I+RvyJIu3xbLWgj1GoeknJH8ix7krdqr9vXIVe1NV0Cah5nIGJ7llHSCKyh7iQMZaL3psYQ2IrWJEFtAlRz3DKO4wTuLlaTXozc71vZtmRK4TyRQjdGuxqqTO4/cNABZd88FUYfrcsTGu9XAlLnmWMrF2E40IoyZ800NjIlLR+XnphKk8dzox3WHAD6SvaDuLcuJi49E9hrMvRI8rjcN7Xw4b/SHK20qm3PcEk8tkI4LVt2c04rpelEdYXNOKnUYinPhrasS02/AALskPa5ov37lb698TckDUD+CxggDq6XAGOYF6sUA5b+AVh0fj3mcTXTAAAAAElFTkSuQmCC");
+  background-size: contain;
+  background-repeat: no-repeat;
+}
+
+.dragger:active {
+  cursor: grabbing;
+}
+
+.____mousefollower,
+.____mousefollowerMedia {
+  --top: -1000px;
+  --left: -1000px;
+
+  --ease: cubic-bezier(0.19, 1, 0.22, 1);
+  --duration: 0.6s;
+
+  pointer-events: none;
+
+  position: fixed;
+  top: var(--top);
+  left: var(--left);
+  transform: scale(0) translate(-50%, -50%);
+
+  transition: top var(--duration) var(--ease), left var(--duration) var(--ease),
+    opacity 0.3s ease-out;
+
+  z-index: 99999;
+  border-radius: 50%;
+  background-color: white;
+}
+
+.____mousefollower {
+  --width: 15px;
+  --height: 15px;
+
+  width: var(--width);
+  height: var(--height);
+
+  --mix-blend-mode: exclusion;
+
+  mix-blend-mode: var(--mix-blend-mode);
+}
+
+.____mousefollower.withimg {
+  --mix-blend-mode: normal;
+
+  background-color: initial;
+  border-radius: initial;
+}
+
+.____mousefollower.hidden {
+  opacity: 0;
+}
+
+.____mousefollower img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.____mousefollowerMedia {
+  width: 100px;
+  height: 100px;
+  overflow: hidden;
+}
+
+.____mousefollowerMedia > * {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+}
+
+.____sheryMask {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  --scale: 1.1;
+  --ease: cubic-bezier(0.19, 1, 0.22, 1);
+  --duration: 0.6s;
+}
+
+.____sheryMask > * {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  position: initial;
+  transform: none;
+  transition: transform var(--duration) var(--ease);
+}
+
+.____sheryMask:hover > * {
+  transform: scale(var(--scale));
+}
+
+.____sheryMask .____followerCircle {
+  --top: -100px;
+  --left: -100px;
+  --ease: cubic-bezier(0.19, 1, 0.22, 1);
+  --duration: 0.6s;
+
+  text-align: center;
+  pointer-events: none;
+  box-sizing: content-box;
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  position: absolute;
+  top: var(--top);
+  left: var(--left);
+  transition: top 1s cubic-bezier(0.19, 1, 0.22, 1),
+    left 1s cubic-bezier(0.19, 1, 0.22, 1);
+  z-index: 9999;
+  background-color: #000000e8;
+  color: #fff;
+  font-family: inherit;
+  font-size: 10px;
+}
+
+.sheryelem span {
+  display: inline-block;
+}
+
+.____removeChildPointerEvents * {
+  pointer-events: none;
+}
+
+.____canvas_container {
+  pointer-events: none;
+  position: fixed;
+  z-index: -1;
+  top: 0;
+  left: 0;
+}

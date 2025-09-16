@@ -1,0 +1,47 @@
+{
+  "name": "sheryjs",
+  "version": "1.0.0",
+  "description": "Shery.js: JavaScript library for captivating web effects and 3D features.",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsup",
+    "watch": "tsup --watch"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://bit.ly/sheryjs"
+  },
+  "keywords": [
+    "javascript",
+    "library",
+    "web-development",
+    "3D-features",
+    "three.js"
+  ],
+  "author": "@aayushchouhan24, @asynchronousJavascriptor",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://bit.ly/sheryjs-issues"
+  },
+  "homepage": "https://bit.ly/sheryjs-homepage",
+  "devDependencies": {
+    "@rollup/plugin-node-resolve": "^16.0.0",
+    "@tweakpane/core": "^2.0.5",
+    "@types/node": "^22.10.7",
+    "@types/three": "^0.176.0",
+    "esbuild": "^0.24.2",
+    "esbuild-plugin-glsl": "^1.4.0",
+    "tsup": "^8.3.5",
+    "typescript": "^5.7.3"
+  },
+  "dependencies": {
+    "@0b5vr/tweakpane-plugin-rotation": "^0.2.0",
+    "@kitschpatrol/tweakpane-image-plugin": "^2.0.1",
+    "@tweakpane/plugin-essentials": "^0.2.1",
+    "gsap": "^3.12.7",
+    "three": "^0.176.0",
+    "tweakpane": "^4.0.5"
+  }
+}

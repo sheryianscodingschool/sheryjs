@@ -1,0 +1,77 @@
+import { defineConfig } from 'tsup';
+import fs from 'fs';
+import path from 'path';
+import glslPlugin from 'esbuild-plugin-glsl';
+
+function glslIncludePlugin(): any {
+  const featuresRoot = path.resolve(__dirname, 'src', 'lib', 'effects', 'imageEffect', 'shaders', 'features');
+  return {
+    name: 'glsl-include-inliner',
+    setup(build: any) {
+      build.onLoad({ filter: /\.glsl$/ }, async (args: { path: string }) => {
+        let src = await fs.promises.readFile(args.path, 'utf8');
+
+        const resolver = (text: string, dir: string) => {
+          return text.replace(/#include\s*<([^>]+)>/g, (m: string, inc: string) => {
+            // Try candidate paths in order:
+            // 1. relative to the current shader file
+            const p1 = path.resolve(dir, inc + '.glsl');
+            if (fs.existsSync(p1)) return fs.readFileSync(p1, 'utf8');
+
+            // 2. features root, try to find file directly under features or nested folders
+            // first try direct match
+            const p2 = path.resolve(featuresRoot, inc + '.glsl');
+            if (fs.existsSync(p2)) return fs.readFileSync(p2, 'utf8');
+
+            // 3. try to search for the file name under features subfolders (non-recursive)
+            const dirs = fs.readdirSync(featuresRoot, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name);
+            for (const d of dirs) {
+              const candidate = path.resolve(featuresRoot, d, inc + '.glsl');
+              if (fs.existsSync(candidate)) return fs.readFileSync(candidate, 'utf8');
+            }
+
+            // Not found — leave a comment to help debugging
+            return `// MISSING_INCLUDE: ${inc}`;
+          });
+        };
+
+        // Resolve includes once (supports nested includes if included content also has #include)
+        let prev: string | undefined;
+        do {
+          prev = src;
+          src = resolver(src, path.dirname(args.path));
+        } while (src !== prev);
+
+        return { contents: src, loader: 'text' };
+      });
+    }
+  };
+}
+
+export default defineConfig({
+  entry: ['src/index.ts'],
+  format: ['cjs', 'esm'],
+  dts: true,
+  treeshake: 'smallest',
+  minify: true,
+  sourcemap: false,
+  globalName: 'Shery',
+  clean: true,
+  injectStyle: true,
+  splitting: true,
+  target: 'es2020',
+  define: { 'process.env.NODE_ENV': '"production"' },
+  external: [
+    'gsap',
+    'three',
+    'tweakpane',
+    '@0b5vr/tweakpane-plugin-rotation',
+    '@kitschpatrol/tweakpane-image-plugin',
+    '@tweakpane/plugin-essentials',
+  ],
+  loader: { '.glsl': 'text', },
+  esbuildPlugins: [
+    glslIncludePlugin() as any,
+    glslPlugin({ minify: true, }) as any,
+  ],
+});
