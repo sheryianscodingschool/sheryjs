@@ -1,17 +1,6 @@
 // scale_mode_vars.glsl
 
-uniform float uTexAspect;
-uniform float uMeshAspect;
 uniform float uScaleMode; // 0=stretch, 1=cover, 2=contain
-
-// default: 1.0 (safe fallback)
-float safeTexAspect() {
-    return max(0.0001, uTexAspect);
-}
-
-float safeMeshAspect() {
-    return max(0.0001, uMeshAspect);
-}
 
 // computeCoverUV: background-size: cover
 vec2 computeCoverUV(vec2 uv) {
@@ -67,3 +56,4 @@ bool isOutsideUV(vec2 uv) {
     return (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0);
 }
 
+ 

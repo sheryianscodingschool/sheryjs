@@ -28,6 +28,10 @@ body {
   background-color: #ffffff;
 }
 
+div {
+  object-fit: cover;
+}
+
 .___hidden {
   visibility: hidden;
 }

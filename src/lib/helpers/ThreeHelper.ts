@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { createElem } from '../Utils';
 import { MouseState } from '../types';
-import Scene from '../../scene-bridge-3d';
+import Scene from 'scene-bridge-3d';
 
 export class ThreeHelper {
     private _renderer?: THREE.WebGLRenderer;
@@ -94,7 +94,7 @@ export class ThreeHelper {
     public remove(obj: THREE.Object3D) {
         this._scene?.remove(obj);
     }
-
+    
     // Expose getters with error checks
     get scene(): Scene {
         if (!this._scene) throw new Error('Call create() before accessing scene');

@@ -71,38 +71,38 @@ export function mouseEnlarger(element: string, opts?: MouseEnlargerParams) {
 
 // ImageMasker lazy loader
 function imageMasker(element?: string, opts?: ImageMaskerParams) {
-        import('./effects/ImageMasker').then((m) => {
-            const ImageMasker = m.default ?? m;
-            const masker = new ImageMasker(element ?? 'img', opts, mouse.state, _mfInstance);
-            resizeItems.push(masker.resize);
-            updateItems.push((dt?: number) => masker.update(dt));
-        }).catch(() => {});
+    import('./effects/ImageMasker').then((m) => {
+        const ImageMasker = m.default ?? m;
+        const masker = new ImageMasker(element ?? 'img', opts, mouse.state, _mfInstance);
+        resizeItems.push(masker.resize);
+        updateItems.push((dt?: number) => masker.update(dt));
+    }).catch(() => { });
 }
 
 // MakeMagnet lazy loader
 function makeMagnet(selector: string = 'img', opts: MakeMagnetParams = {}) {
-        import('./effects/MakeMagnet').then((m) => {
-            const MakeMagnet = m.default ?? m;
-            const magnet = new MakeMagnet(selector, opts, mouse.state, _mfInstance && _mfInstance.follower);
-            updateItems.push((dt?: number) => magnet.update(dt));
-        }).catch(() => {});
+    import('./effects/MakeMagnet').then((m) => {
+        const MakeMagnet = m.default ?? m;
+        const magnet = new MakeMagnet(selector, opts, mouse.state, _mfInstance && _mfInstance.follower);
+        updateItems.push((dt?: number) => magnet.update(dt));
+    }).catch(() => { });
 }
 
 // TextAnimator lazy loader
 function textAnimate(element: string, opts: TextAnimateParams = {}) {
-        import('./effects/TextAnimator').then((m) => {
-            const TextAnimator = m.default ?? m;
-            new TextAnimator(element, opts);
-        }).catch(() => {});
+    import('./effects/TextAnimator').then((m) => {
+        const TextAnimator = m.default ?? m;
+        new TextAnimator(element, opts);
+    }).catch(() => { });
 }
 
 // HoverWithMediaCircle lazy loader
 function hoverWithMediaCircle(selector: string, opts?: HoverWithMediaCircleParams) {
-        import('./effects/HoverWithMediaCircle').then((m) => {
-            const HoverWithMediaCircle = m.default ?? m;
-            const hoverMedia = new HoverWithMediaCircle(selector, opts ?? {}, mouse.state);
-            updateItems.push((dt?: number) => hoverMedia.update(dt));
-        }).catch(() => {});
+    import('./effects/HoverWithMediaCircle').then((m) => {
+        const HoverWithMediaCircle = m.default ?? m;
+        const hoverMedia = new HoverWithMediaCircle(selector, opts ?? {}, mouse.state);
+        updateItems.push((dt?: number) => hoverMedia.update(dt));
+    }).catch(() => { });
 }
 
 //!SECTION
@@ -111,15 +111,15 @@ function hoverWithMediaCircle(selector: string, opts?: HoverWithMediaCircleParam
 //SECTION - Advanced Effects (Three JS and GSAP)
 
 const three = new ThreeHelper(mouse.state);
-            updateItems.push((dt?: number) => three.update(dt));
+updateItems.push((dt?: number) => three.update(dt));
 resizeItems.push(() => three.resize());
 
 
-export function imageEffect(selector?: string, opts?: ImageEffectParams) {
+export function imageEffect(selector?: string, opts: ImageEffectParams = {}) {
     import('./effects/imageEffect/ImageEffect').then((m) => {
         const ImageEffect = m.default ?? m;
-        const effect = new ImageEffect(selector ?? 'img', opts = { style: 1 }, three);
-    updateItems.push((dt?: number) => effect.update(dt));
+        const effect = new ImageEffect(selector ?? 'img', opts, three);
+        updateItems.push((dt?: number) => effect.update(dt));
         resizeItems.push(() => effect.resize());
     }).catch(() => {
         // ignore import errors in lightweight builds

@@ -3,6 +3,16 @@ varying vec2 vUv;
 
 // Main texture for the current item. For simple images this is enough.
 uniform sampler2D uTexture;
+uniform float uTexAspect;
+uniform float uMeshAspect;
+
+float safeTexAspect() {
+    return max(0.0001, uTexAspect);
+}
+
+float safeMeshAspect() {
+    return max(0.0001, uMeshAspect);
+}
 
 #ifdef USE_MULTIPLE_TEXTURES
 uniform sampler2D uPrevTexture;
@@ -13,18 +23,22 @@ uniform float uTime;
 
 // Use three.js ShaderChunk includes to bring in feature code.
 #include <scale_mode_vars>
+#include <shape_modifier_vars>
+
+void tempEffect(inout vec2 uv) {
+    float wave = sin(uv.y * 2.0 + uTime * 2.0) * 0.03;
+    uv = uv + vec2(wave, 0.0);
+}
 
 void main() {
     vec2 uv = vUv;
+    #include <scale_mode pre>
+
+    tempEffect(uv );
+
+    vec4 color = texture2D(uTexture, uv);
+    gl_FragColor = color;
 
     #include <scale_mode>
-    vec4 color = texture2D(uTexture, uv);
-    // Add a red border of 0.02 width
-    float borderWidth = 0.02;
-    float edgeX = step(borderWidth, vUv.x) * step(vUv.x, 1.0 - borderWidth);
-    float edgeY = step(borderWidth, vUv.y) * step(vUv.y, 1.0 - borderWidth);
-    float isBorder = 1.0 - (edgeX * edgeY);
-    vec4 borderColor = vec4(1.0, 0.0, 0.0, color.a); // Red border
-    gl_FragColor = mix(borderColor, color, edgeX * edgeY);
-
+    #include <shape_modifier>
 }

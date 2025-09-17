@@ -1,14 +1,16 @@
-// removed gsap usage for instant hide
+import gsap from "gsap";
 import { ImageEffectParams } from "../../types";
 import { getAll } from "../../Utils";
 import { ThreeHelper } from "../../helpers/ThreeHelper";
+import { DebugHelper } from "../../helpers/DebugHelper";
 
 import * as THREE from 'three';
 
-import vertexShader from './shaders/vertex.glsl'
-import fragmentShader from './shaders/fragment.glsl'
-import scaleModeHelper from './features/scaleMode'
-import { createTextureFromElement, createTexturesFromContainer, createTexturesFromContainerNonBlocking } from './helpers'
+import { createPlaceholderDataTexture } from '../../Utils';
+import { loadTextureForElement } from './helpers/texture';
+import { createMergedUniforms } from './helpers/uniforms';
+import { createMaterial, createMesh } from './helpers/mesh';
+import { createSharedResizeObserver, createMutationObserver } from './helpers/observers';
 
 
 interface Uniforms {
@@ -20,135 +22,114 @@ interface Item {
     material: THREE.ShaderMaterial;
     texture: THREE.Texture;
     uniforms: Uniforms;
+    observer?: ResizeObserver | null;
+    mesh?: THREE.Mesh | null;
 }
 
 export default class ImageEffect {
 
-    // keep track of materials so we can update uniforms (mesh aspect) on resize
     private items: Item[] = [];
+    private elToItem = new Map<Element, Item>();
+    private sharedResizeObserver: ResizeObserver | null = null;
+    private mutationObserver: MutationObserver | null = null;
+    private sharedTextureLoader: THREE.TextureLoader | null = null;
+    private sharedPlaceholderTexture: THREE.Texture | null = null;
+    private debug?: DebugHelper | null = null;
+    private maxAnisotropy: number = 1;
 
     constructor(private selector: string, private opts: ImageEffectParams, private three: ThreeHelper) {
         three.create()
+        // prepare shared loader and placeholder
+        try {
+            this.sharedTextureLoader = new THREE.TextureLoader();
+        } catch (_) { this.sharedTextureLoader = null; }
+        try {
+            this.sharedPlaceholderTexture = new THREE.Texture(createPlaceholderDataTexture());
+            this.sharedPlaceholderTexture.needsUpdate = true;
+        } catch (_) { this.sharedPlaceholderTexture = null; }
+        try { this.maxAnisotropy = this.three.renderer.capabilities.getMaxAnisotropy ? this.three.renderer.capabilities.getMaxAnisotropy() : 1; } catch (_) { this.maxAnisotropy = 1; }
+        // lazy-init: create materials/meshes only when element is visible
         this.create()
+
+        // Debug pane (optional)
+        try {
+            if (this.opts && (this.opts as any).debug) {
+                this.debug = new DebugHelper({ expanded: true });
+                this.debug.addTab({
+                    pages: [
+                        { title: "Controls" },
+                        { title: "Shape" },
+                        { title: "Gooey" }
+                    ]
+                });
+            }
+        } catch (_) { this.debug = null; }
+        // bind resize so consumers can call or window can trigger
         this.resize = this.resize.bind(this);
         window.addEventListener('resize', this.resize);
+        // Setup mutation observer to detect removed elements and cleanup
+        try {
+            this.mutationObserver = createMutationObserver((el: Element) => {
+                if (this.elToItem.has(el)) this.removeItem(el);
+            });
+        } catch (_) { this.mutationObserver = null; }
     }
 
+    // Initialize a single element: load texture, create material and mesh
     private async initElement(el: Element, geometry: THREE.PlaneGeometry) {
-        // If this element is a container (e.g., <div>) with multiple media
-        // children, create placeholder textures immediately and load actual
-        // textures asynchronously so we don't block rendering.
-        let textures: THREE.Texture[] = [];
-        let texture: THREE.Texture;
-        if ((el as HTMLElement).tagName && (el as HTMLElement).tagName.toLowerCase() === 'div') {
-            textures = createTexturesFromContainerNonBlocking(el, this.three, (index: number, tex: THREE.Texture) => {
-                // when a child texture loads, update uniforms on the material (if present)
-                const it = this.items.find(i => i.el === el);
-                if (!it) return;
-                // if this index becomes the current, swap uTexture
-                if (it.material.uniforms && it.material.uniforms.uTexture && index === 0) {
-                    it.material.uniforms.uTexture.value = tex;
-                    // If this loaded texture is a real texture (not placeholder), hide the source element now
-                    try {
-                        if (!(tex instanceof THREE.DataTexture)) {
-                            (el as HTMLElement).style.opacity = '0';
-                        }
-                    } catch (e) { }
-                }
-                // update prev/next if multiple textures
-                const len = textures.length;
-                if (len > 1) {
-                    (it.material.uniforms as any).uPrevTexture.value = textures[(0 - 1 + len) % len];
-                    (it.material.uniforms as any).uNextTexture.value = textures[(0 + 1) % len];
-                }
-            });
-            texture = textures[0];
-        } else {
-            texture = await createTextureFromElement(el, this.three);
-        }
+        const src = el.getAttribute('src') ?? 'https://images.unsplash.com/photo-1756990683708-afd38ed20f1f?w=700&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxmZWF0dXJlZC1waG90b3MtZmVlZHwzNHx8fGVufDB8fHx8fA%3D%3D';
+
+        // Delegate texture loading (images + videos) to helper
+        const { texture, setupVideoTextureLater } = await loadTextureForElement(el, src, this.sharedTextureLoader, this.sharedPlaceholderTexture, this.maxAnisotropy, this.three);
+
         const texImage: any = texture.image || {};
         const texAspect = texImage && texImage.width && texImage.height ? (texImage.width / texImage.height) : 1.0;
 
         const rect = (el as HTMLElement).getBoundingClientRect();
         const meshAspect = rect.width && rect.height ? rect.width / rect.height : 1.0;
 
-        const optMode = (this.opts && (this.opts as any).scaleMode);
-        const scaleModeNum = scaleModeHelper.resolve(optMode, el);
-        const scaleUniforms = scaleModeHelper.createUniforms(scaleModeNum);
+        // Build uniforms (scaleMode + shape + base)
+        const uniforms = createMergedUniforms(texture, meshAspect, texAspect, this.opts, el) as any;
 
-        const baseUniforms = {
-            uTexture: { value: texture },
-            uMeshAspect: { value: meshAspect },
-            uTexAspect: { value: texAspect },
-            uTime: { value: 0 },
-            uTimeSpeed: { value: 1 }
-        };
+        // Create material and mesh using helpers
+        const material = createMaterial(uniforms);
+        const mesh = createMesh(geometry, material);
+        this.three.scene.add(mesh, el);
 
-        const uniforms = {
-            ...baseUniforms,
-            ...scaleUniforms
-        };
+        // Keep item and register resize observer
+        const item: Item = { el, material: material, texture, uniforms, observer: null, mesh } as Item;
 
-        const material = new THREE.ShaderMaterial({
-            vertexShader,
-            fragmentShader,
-            uniforms,
-            defines: { USE_SCALE_MODE_UNIFORM: '' },
-            opacity: 0,
-            transparent: true
-        })
-
-        material.needsUpdate = true
-        const img: any = texture.image;
-        if (img) {
-            const updateTexAspect = () => {
-                // For videos the properties can be videoWidth/videoHeight
-                const w = img.width || img.naturalWidth || img.videoWidth;
-                const h = img.height || img.naturalHeight || img.videoHeight;
-                if (w && h) {
-                    const realAspect = w / h;
-                    if (material.uniforms.uTexAspect) material.uniforms.uTexAspect.value = realAspect;
-                }
-            };
-
-            updateTexAspect();
-
-            // If this is an HTMLImageElement, hook its onload to update aspect
-            if (img && typeof img.addEventListener === 'function') {
-                const onLoadHandler = () => updateTexAspect();
-                img.addEventListener('load', onLoadHandler);
-            }
+        if (!this.sharedResizeObserver) {
+            this.sharedResizeObserver = createSharedResizeObserver((target: Element, w: number, h: number) => {
+                const it = this.elToItem.get(target);
+                if (!it) return;
+                try {
+                    const newMeshAspect = (w && h) ? (w / h) : 1.0;
+                    const u = it.material.uniforms.uMeshAspect;
+                    if (u && typeof u.value === 'number' && Math.abs(u.value - newMeshAspect) > 1e-6) {
+                        u.value = newMeshAspect;
+                    }
+                } catch (_) { }
+            });
         }
 
-        const mesh = new THREE.Mesh(geometry, material);
-        this.three.scene.add(mesh, el);
-        const item: Item = { el, material: material, texture, uniforms };
-
-        // If we have multiple (placeholder) textures, expose prev/next uniforms
-        if (textures.length > 1) {
-            item.material.defines = { ...item.material.defines, USE_MULTIPLE_TEXTURES: '' };
-            (item.material.uniforms as any).uPrevTexture = { value: textures[(0 - 1 + textures.length) % textures.length] };
-            (item.material.uniforms as any).uNextTexture = { value: textures[(0 + 1) % textures.length] };
+        if (this.sharedResizeObserver) {
+            try {
+                this.sharedResizeObserver.observe(el as Element);
+                this.elToItem.set(el, item);
+            } catch (_) { }
         }
 
         this.items.push(item);
-        material.opacity = 1;
 
-        // Hide original element only after a real texture is available.
-        try {
-            if (textures.length > 0) {
-                // container: if first texture is already real (not placeholder), hide now
-                if (!(texture instanceof THREE.DataTexture)) {
-                    (el as HTMLElement).style.opacity = '0';
-                }
-                // otherwise we will hide in the non-blocking onLoad callback when index 0 loads
-            } else {
-                // single element case: hide immediately only if texture is not a placeholder
-                if (!(texture instanceof THREE.DataTexture)) {
-                    (el as HTMLElement).style.opacity = '0';
-                }
-            }
-        } catch (e) { }
+        // If video upgrade exists, run it
+        if (setupVideoTextureLater) {
+            setupVideoTextureLater(material, uniforms).catch(() => { });
+        }
+
+        // keep same fade-in behavior
+        material.opacity = 1;
+        gsap.to(el, { opacity: 0 });
     }
 
 
@@ -184,6 +165,50 @@ export default class ImageEffect {
             if (it.material.uniforms.uMeshAspect) it.material.uniforms.uMeshAspect.value = meshAspect;
         });
     };
+
+    // Remove a single element's item, unobserve and free resources
+    public removeItem(el: Element) {
+        const it = this.elToItem.get(el);
+        if (!it) return;
+
+        // unobserve element
+        try { this.sharedResizeObserver && this.sharedResizeObserver.unobserve(el); } catch (_) { }
+
+        // remove mesh from scene
+        try {
+            if (it.mesh) this.three.scene.remove(it.mesh);
+        } catch (_) { }
+
+        // dispose material and texture
+        try {
+            if (it.material) {
+                it.material.dispose && it.material.dispose();
+            }
+            if (it.texture) {
+                try { it.texture.dispose && it.texture.dispose(); } catch (_) { }
+            }
+        } catch (_) { }
+
+        // remove from collections
+        this.elToItem.delete(el);
+        const idx = this.items.indexOf(it);
+        if (idx >= 0) this.items.splice(idx, 1);
+    }
+
+    // Destroy the ImageEffect instance: disconnect observers and cleanup all items
+    public destroy() {
+        try { this.sharedResizeObserver && this.sharedResizeObserver.disconnect(); } catch (_) { }
+        try { this.mutationObserver && this.mutationObserver.disconnect(); } catch (_) { }
+        // cleanup items
+        for (const it of [...this.items]) {
+            try { if (it.el) this.removeItem(it.el); } catch (_) { }
+        }
+        // dispose debug helper if created
+        try { this.debug && this.debug.dispose(); } catch (_) { }
+        this.debug = null;
+        // remove global listeners
+        try { window.removeEventListener('resize', this.resize); } catch (_) { }
+    }
 
     public update = (dt?: number): void => {
         // Default to a reasonable fallback if dt isn't provided (assume ~60fps)

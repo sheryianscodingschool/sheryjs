@@ -64,6 +64,130 @@ export function createVideoElem(className?: string, src?: string, parent?: Eleme
     return video;
 }
 
+/**
+ * Try to fetch a resource via CORS and return a blob URL if successful.
+ * Useful as a fallback when assigning cross-origin video URLs to a <video>
+ * element so the resource is loaded via fetch (respecting CORS) and then
+ * turned into a blob:// URL usable by the video element without tainting.
+ *
+ * Returns the original url if fetching fails or if CORS isn't allowed.
+ */
+export async function fetchAsBlobUrl(url: string): Promise<string> {
+    try {
+        const res = await fetch(url, { mode: 'cors', credentials: 'omit' });
+        if (!res.ok) return url;
+        const ct = res.headers.get('content-type') || '';
+        if (!ct.startsWith('video/') && !ct.startsWith('audio/') && !ct.startsWith('image/')) {
+            // Not a media type we expect; return original
+            return url;
+        }
+        const blob = await res.blob();
+        return URL.createObjectURL(blob);
+    } catch (e) {
+        return url;
+    }
+}
+
+/**
+ * Draw a single frame of the provided video element into an offscreen canvas
+ * and try to read pixel data to detect whether the video is cross-origin tainted.
+ * Returns true if pixel read succeeds (i.e. safe to upload to WebGL), false otherwise.
+ */
+export function canReadVideoFrame(video: HTMLVideoElement): boolean {
+    try {
+        const w = Math.max(1, video.videoWidth || 1);
+        const h = Math.max(1, video.videoHeight || 1);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.min(8, w);
+        canvas.height = Math.min(8, h);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return false;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        // Try to read a single pixel
+        ctx.getImageData(0, 0, 1, 1);
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
+
+/** Create a tiny transparent DataTexture for safe fallback in WebGL. */
+export function createPlaceholderDataTexture(): HTMLImageElement {
+    const c = document.createElement('canvas');
+    c.width = 1;
+    c.height = 1;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+        ctx.clearRect(0, 0, 1, 1);
+    }
+    const img = new Image();
+    img.src = c.toDataURL();
+    return img;
+}
+
+/** Return true if a URL is cross-origin relative to window.location. */
+export function isCrossOrigin(url: string): boolean {
+    try {
+        const u = new URL(url, location.href);
+        return u.origin !== location.origin;
+    } catch (_) {
+        return false;
+    }
+}
+
+/**
+ * Wait until the video has at least current data (readyState >= 2),
+ * or until a timeout elapses. Resolves either way.
+ */
+export function waitForVideoReady(video: HTMLVideoElement, timeoutMs = 4000): Promise<void> {
+    return new Promise((resolve) => {
+        if (video.readyState >= 2 /* HAVE_CURRENT_DATA */) return resolve();
+        let done = false;
+        const finish = () => { if (!done) { done = true; cleanup(); resolve(); } };
+        const onCanPlay = () => finish();
+        const onLoadedData = () => finish();
+        const onTimeUpdate = () => { if (video.readyState >= 2) finish(); };
+        const cleanup = () => {
+            video.removeEventListener('canplay', onCanPlay);
+            video.removeEventListener('loadeddata', onLoadedData);
+            video.removeEventListener('timeupdate', onTimeUpdate);
+        };
+        video.addEventListener('canplay', onCanPlay, { once: true });
+        video.addEventListener('loadeddata', onLoadedData, { once: true });
+        video.addEventListener('timeupdate', onTimeUpdate);
+        setTimeout(finish, timeoutMs);
+    });
+}
+
+export const copyToClipboard = (content: string) => {
+    if (window.isSecureContext && navigator.clipboard) {
+        return navigator.clipboard.writeText(content);
+    } else {
+        return unsecuredCopyToClipboard(content);
+    }
+};
+
+const unsecuredCopyToClipboard = (text: string) => {
+    return new Promise((resolve, reject) => {
+        const textArea = document.createElement("textarea");
+        textArea.value = text;
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        try {
+            const success = document.execCommand("copy");
+            document.body.removeChild(textArea);
+
+            if (success) resolve("done");
+            else reject(new Error("Failed to copy to clipboard"));
+        } catch (err) {
+            console.error("Unable to copy to clipboard", err);
+            reject(err);
+        }
+    });
+};
+
+
 export const onHover = (
     element: string | HTMLElement,
     onEnter?: (e: Event) => void,

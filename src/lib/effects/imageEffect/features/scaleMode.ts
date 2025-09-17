@@ -1,35 +1,40 @@
-import * as THREE from 'three';
-
-type ScaleMode = 0 | 1 | 2;
+type ScaleMode = 0 | 1 | 2; // 0=stretch, 1=cover, 2=contain
 
 class ScaleModeHelper {
-    // Map option or element object-fit to numeric scale mode
-    // 0 = stretch, 1 = cover, 2 = contain
-    resolve(optMode?: unknown, el?: Element): ScaleMode {
-        if (typeof optMode === 'number') {
-            return Math.max(0, Math.min(2, Math.floor(optMode))) as ScaleMode;
-        }
-        if (typeof optMode === 'string') {
-            const s = optMode.toLowerCase();
-            if (['stretch', 'fill', 'none'].includes(s)) return 0;
-            if (['contain', 'scale-down'].includes(s)) return 2;
-            return 1;
-        }
+    resolve(_: unknown, el?: Element): ScaleMode {
+        // default cover
+        let mode: ScaleMode = 1;
+
         if (el) {
             try {
-                const objectFit = window.getComputedStyle(el).getPropertyValue('object-fit').toLowerCase();
-                if ((objectFit === 'fill' || objectFit === 'none') && el.tagName !== 'DIV') return 0;
-                if (objectFit === 'contain' || objectFit === 'scale-down') return 2;
+                const style = window.getComputedStyle(el)
+                const fit = (style.getPropertyValue('object-fit') || '').toLowerCase().trim();
+                switch (fit) {
+                    case 'fill':
+                    case 'none':
+                        mode = 0; // stretch
+                        break;
+                    case 'cover':
+                        mode = 1; // cover
+                        break;
+                    case 'contain':
+                    case 'scale-down':
+                        mode = 2; // contain
+                        break;
+                    default:
+                        // leave as cover
+                        break;
+                }
             } catch {
-                // ignore in non-browser environments
+                // non-browser env: keep default cover
             }
         }
 
-        return 1;
+        return mode;
     }
 
     createUniforms(mode: ScaleMode) {
-        return { uScaleMode: { value: mode } };
+        return { uScaleMode: { value: mode } } as const;
     }
 }
 

@@ -71,7 +71,15 @@ export interface MouseHelperOptions {
 export interface ImageEffectParams {
     style?: number;
     debug?: boolean;
-    // scaleMode may be one of: 'stretch' | 'cover' | 'contain' or numeric 0,1,2
     scaleMode?: 'stretch' | 'cover' | 'contain' | 0 | 1 | 2;
+    // optional shape modifier configuration for image masking
+    shapeModifier?: {
+        shapeRadius?: number;
+        shapeEdgeSoftness?: number;
+        shapePosition?: [number, number];
+        shapeScale?: [number, number];
+        ignoreShapeAspect?: boolean;
+        squareShape?: boolean;
+    };
     config?: obj;
 }
