@@ -39,10 +39,9 @@ export class ThreeHelper {
         this._textureLoader = new THREE.TextureLoader();
         // Default to anonymous CORS for textures loaded from remote origins.
         // Some environments expose setCrossOrigin; set both if available.
-        try {
-            (this._textureLoader as any).setCrossOrigin?.('anonymous');
-        } catch (e) { /* ignore */ }
-        try { (this._textureLoader as any).crossOrigin = 'anonymous'; } catch (e) { /* ignore */ }
+        // Try to set crossOrigin when supported; let failures surface
+        (this._textureLoader as any).setCrossOrigin?.('anonymous');
+        (this._textureLoader as any).crossOrigin = 'anonymous';
         this._gltfLoader = new GLTFLoader();
     // Initialize clock for delta-time
     this._clock = new THREE.Clock();

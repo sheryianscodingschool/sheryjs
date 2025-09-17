@@ -18,17 +18,17 @@ export async function loadTextureForElement(el: Element, src: string, sharedText
 
   if (isVideoElement) {
     const videoEl = el as HTMLVideoElement;
-    try { (videoEl as any).crossOrigin = 'anonymous'; videoEl.setAttribute && videoEl.setAttribute('crossorigin', 'anonymous'); } catch (e) {}
+  (videoEl as any).crossOrigin = 'anonymous'; videoEl.setAttribute && videoEl.setAttribute('crossorigin', 'anonymous');
 
     if (!videoEl.src && src) {
       try {
         const blobUrl = await fetchAsBlobUrl(src);
         videoEl.src = blobUrl || src;
-      } catch (e) { videoEl.src = src; }
+  } catch (e) { videoEl.src = src; }
     }
 
     if (!videoEl.muted) videoEl.muted = true;
-    try { videoEl.play().catch(() => {}); } catch (e) {}
+  videoEl.play().catch(() => {});
 
     const placeholder = createPlaceholderDataTexture();
     const tex = new THREE.Texture(placeholder);
@@ -40,15 +40,15 @@ export async function loadTextureForElement(el: Element, src: string, sharedText
 
       let readable = canReadVideoFrame(videoEl);
       if (!readable && src && isCrossOrigin(videoEl.currentSrc || videoEl.src)) {
-        try { videoEl.pause(); } catch (_) {}
-        try { videoEl.src = ''; videoEl.load(); } catch (_) {}
+  videoEl.pause();
+  videoEl.src = ''; videoEl.load();
         try {
           const blobUrl = await fetchAsBlobUrl(src);
           videoEl.src = blobUrl || src;
           await waitForVideoReady(videoEl, 2000);
-          try { await videoEl.play(); } catch (_) {}
+          try { await videoEl.play(); } catch (e) { console.warn('video play failed', e); }
           readable = canReadVideoFrame(videoEl);
-        } catch (_) {}
+  } catch (e) { console.warn('failed to switch video src via fetchAsBlobUrl', e); }
       }
 
       if (!readable && src) {
@@ -56,11 +56,11 @@ export async function loadTextureForElement(el: Element, src: string, sharedText
           const blobUrl = await fetchAsBlobUrl(src);
           if (blobUrl && blobUrl !== videoEl.src) {
             videoEl.src = blobUrl;
-            try { await videoEl.play(); } catch (_) {}
+        try { await videoEl.play(); } catch (e) { console.warn('video play failed', e); }
             await new Promise(r => setTimeout(r, 50));
             readable = canReadVideoFrame(videoEl);
           }
-        } catch (_) {}
+  } catch (e) { console.warn('failed to upgrade video via blobUrl', e); }
       }
 
       if (!readable) {
@@ -80,14 +80,14 @@ export async function loadTextureForElement(el: Element, src: string, sharedText
       const vh = Math.max(1, videoEl.videoHeight || 1);
       if (uniforms.uTexAspect) uniforms.uTexAspect.value = vw / vh;
 
-      try { three.renderer.initTexture(videoTex); } catch (_) {}
+  try { three.renderer.initTexture(videoTex); } catch (e) { console.warn('initTexture failed', e); }
       material.needsUpdate = true;
     };
 
     texture.generateMipmaps = true;
     texture.minFilter = THREE.LinearMipmapLinearFilter;
     texture.magFilter = THREE.LinearFilter;
-    try { texture.anisotropy = three.renderer.capabilities.getMaxAnisotropy ? three.renderer.capabilities.getMaxAnisotropy() : maxAnisotropy; } catch (_) { texture.anisotropy = maxAnisotropy; }
+  try { texture.anisotropy = three.renderer.capabilities.getMaxAnisotropy ? three.renderer.capabilities.getMaxAnisotropy() : maxAnisotropy; } catch (e) { texture.anisotropy = maxAnisotropy; }
     texture.needsUpdate = true;
   }
 

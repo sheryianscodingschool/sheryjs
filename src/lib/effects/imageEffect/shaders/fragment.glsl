@@ -37,7 +37,7 @@ void main() {
     tempEffect(uv );
 
     vec4 color = texture2D(uTexture, uv);
-    gl_FragColor = color;
+    gl_FragColor = color*.4;
 
     #include <scale_mode>
     #include <shape_modifier>

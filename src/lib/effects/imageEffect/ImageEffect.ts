@@ -3,10 +3,11 @@ import { ImageEffectParams } from "../../types";
 import { getAll } from "../../Utils";
 import { ThreeHelper } from "../../helpers/ThreeHelper";
 import { DebugHelper } from "../../helpers/DebugHelper";
+import { buildImageEffectDebugUI } from './helpers/debugUI';
 
 import * as THREE from 'three';
 
-import { createPlaceholderDataTexture } from '../../Utils';
+import { createPlaceholderDataTexture, copyToClipboard } from '../../Utils';
 import { loadTextureForElement } from './helpers/texture';
 import { createMergedUniforms } from './helpers/uniforms';
 import { createMaterial, createMesh } from './helpers/mesh';
@@ -37,6 +38,18 @@ export default class ImageEffect {
     private debug?: DebugHelper | null = null;
     private maxAnisotropy: number = 1;
 
+    private debugProxy: any = {
+        masker: false,
+        maskVal: 1,
+        squareShape: false,
+        ignoreShapeAspect: true,
+        shapeRadius: 1,
+        shapeEdgeSoftness: 0,
+        shapePosition: { x: 0, y: 0 },
+        shapeScale: { x: 1, y: 1 },
+        shapeScaleAll: 1
+    };    
+
     constructor(private selector: string, private opts: ImageEffectParams, private three: ThreeHelper) {
         three.create()
         // prepare shared loader and placeholder
@@ -51,18 +64,13 @@ export default class ImageEffect {
         // lazy-init: create materials/meshes only when element is visible
         this.create()
 
-        // Debug pane (optional)
+        // Debug pane (optional) — extracted to helper for readability
         try {
-            if (this.opts && (this.opts as any).debug) {
-                this.debug = new DebugHelper({ expanded: true });
-                this.debug.addTab({
-                    pages: [
-                        { title: "Controls" },
-                        { title: "Shape" },
-                        { title: "Gooey" }
-                    ]
-                });
-            }
+                if (this.opts && (this.opts as any).debug) {
+                    const { debug, tab } = buildImageEffectDebugUI((this.opts as any).debug, this.debugProxy, this.applyProxyToAll.bind(this));
+                    this.debug = debug;
+                    // tab is unused here but returned for potential future wiring
+                }
         } catch (_) { this.debug = null; }
         // bind resize so consumers can call or window can trigger
         this.resize = this.resize.bind(this);
@@ -96,35 +104,39 @@ export default class ImageEffect {
         const mesh = createMesh(geometry, material);
         this.three.scene.add(mesh, el);
 
-        // Keep item and register resize observer
-        const item: Item = { el, material: material, texture, uniforms, observer: null, mesh } as Item;
+    // Keep item and register resize observer
+    // Create per-item config object (defaults from opts.config if present)
+    const defaultConfig = ((this.opts && (this.opts as any).config) || {});
+    const configObj = { ...defaultConfig };
+    // per-item configs removed; we rely on global debugProxy instead
+
+    const item: Item = { el, material: material, texture, uniforms, observer: null, mesh } as Item;
 
         if (!this.sharedResizeObserver) {
             this.sharedResizeObserver = createSharedResizeObserver((target: Element, w: number, h: number) => {
                 const it = this.elToItem.get(target);
                 if (!it) return;
-                try {
-                    const newMeshAspect = (w && h) ? (w / h) : 1.0;
-                    const u = it.material.uniforms.uMeshAspect;
-                    if (u && typeof u.value === 'number' && Math.abs(u.value - newMeshAspect) > 1e-6) {
-                        u.value = newMeshAspect;
-                    }
-                } catch (_) { }
+                            const newMeshAspect = (w && h) ? (w / h) : 1.0;
+                            const u = it.material.uniforms.uMeshAspect;
+                            if (u && typeof u.value === 'number' && Math.abs(u.value - newMeshAspect) > 1e-6) {
+                                u.value = newMeshAspect;
+                            }
             });
         }
 
         if (this.sharedResizeObserver) {
-            try {
-                this.sharedResizeObserver.observe(el as Element);
-                this.elToItem.set(el, item);
-            } catch (_) { }
+            this.sharedResizeObserver.observe(el as Element);
+            this.elToItem.set(el, item);
         }
 
         this.items.push(item);
 
+        // Per-item debug folders removed — global Shape tab controls are used instead
+
         // If video upgrade exists, run it
         if (setupVideoTextureLater) {
-            setupVideoTextureLater(material, uniforms).catch(() => { });
+            // let the promise run and surface errors to console; callers may attach their own handling
+            setupVideoTextureLater(material, uniforms).catch((e) => { console.error('setupVideoTextureLater error', e); });
         }
 
         // keep same fade-in behavior
@@ -172,12 +184,10 @@ export default class ImageEffect {
         if (!it) return;
 
         // unobserve element
-        try { this.sharedResizeObserver && this.sharedResizeObserver.unobserve(el); } catch (_) { }
+    if (this.sharedResizeObserver) this.sharedResizeObserver.unobserve(el);
 
         // remove mesh from scene
-        try {
-            if (it.mesh) this.three.scene.remove(it.mesh);
-        } catch (_) { }
+        if (it.mesh) this.three.scene.remove(it.mesh);
 
         // dispose material and texture
         try {
@@ -185,7 +195,7 @@ export default class ImageEffect {
                 it.material.dispose && it.material.dispose();
             }
             if (it.texture) {
-                try { it.texture.dispose && it.texture.dispose(); } catch (_) { }
+                it.texture.dispose && it.texture.dispose();
             }
         } catch (_) { }
 
@@ -197,17 +207,17 @@ export default class ImageEffect {
 
     // Destroy the ImageEffect instance: disconnect observers and cleanup all items
     public destroy() {
-        try { this.sharedResizeObserver && this.sharedResizeObserver.disconnect(); } catch (_) { }
-        try { this.mutationObserver && this.mutationObserver.disconnect(); } catch (_) { }
+    if (this.sharedResizeObserver) this.sharedResizeObserver.disconnect();
+    if (this.mutationObserver) this.mutationObserver.disconnect();
         // cleanup items
         for (const it of [...this.items]) {
-            try { if (it.el) this.removeItem(it.el); } catch (_) { }
+            if (it.el) this.removeItem(it.el);
         }
         // dispose debug helper if created
-        try { this.debug && this.debug.dispose(); } catch (_) { }
+    if (this.debug) this.debug.dispose();
         this.debug = null;
         // remove global listeners
-        try { window.removeEventListener('resize', this.resize); } catch (_) { }
+    window.removeEventListener('resize', this.resize);
     }
 
     public update = (dt?: number): void => {
@@ -219,4 +229,28 @@ export default class ImageEffect {
         });
 
     };
+
+    // Apply debug proxy value to every item's uniforms if the matching uniform exists
+    private applyProxyToAll(key: string, value: any) {
+        for (const it of this.items) {
+            const u = (it.material.uniforms as any)[key] || (it.material.uniforms as any)[`u${key.charAt(0).toUpperCase()}${key.slice(1)}`];
+            if (u && 'value' in u) {
+                this.setUniformValue(u, value);
+            }
+        }
+    }
+
+    // Safely set a uniform's value, supporting Vector2 and scalars
+    private setUniformValue(uniform: any, value: any) {
+        if (uniform && uniform.value && typeof uniform.value.set === 'function') {
+            // assume Vector2-like with set(x,y) or Vector3 etc.
+            if (typeof value === 'object' && value !== null && 'x' in value && 'y' in value) {
+                uniform.value.set(value.x, value.y);
+            } else if (typeof value === 'number') {
+                uniform.value.set(value, value);
+            }
+        } else if (uniform) {
+            uniform.value = value;
+        }
+    }
 }
