@@ -2,10 +2,6 @@ import * as THREE from 'three';
 import { fetchAsBlobUrl, canReadVideoFrame, isCrossOrigin, waitForVideoReady } from '../../../Utils';
 import { ThreeHelper } from '../../../helpers/ThreeHelper';
 
-export interface TextureLoadResult {
-  textures: THREE.Texture[];
-  switchTexture?: (dir?: number) => number;
-}
 
 type UniformValue<T> = { value: T };
 type UniformMap = Record<string, UniformValue<any>> & {
@@ -15,6 +11,15 @@ type UniformMap = Record<string, UniformValue<any>> & {
   uTexAspect?: UniformValue<number>;
   uMeshAspect?: UniformValue<number>;
 };
+
+interface LoadTextureOptions {
+  uniforms?: UniformMap;
+  targetItem?: {
+    index?: number;
+    textures?: THREE.Texture[];
+    switchTexture?: (dir?: number) => void;
+  };
+}
 
 const isVideoElement = (el: Element): el is HTMLVideoElement =>
   el instanceof HTMLVideoElement || el.tagName.toLowerCase() === 'video';
@@ -40,12 +45,12 @@ export async function loadTextureForElement(
   sharedTextureLoader: THREE.TextureLoader | null,
   maxAnisotropy: number,
   threeHelper: ThreeHelper,
-  options?: any
-): Promise<TextureLoadResult> {
+  options?: LoadTextureOptions
+): Promise<THREE.Texture[]> {
 
   const targets: Element[] = isDivElement(element) ? Array.from(element.querySelectorAll('img,video')) : [element];
 
-  if (!targets.length) return { textures: [], switchTexture: () => 0 };
+  if (!targets.length) return [];
 
   const loader = sharedTextureLoader ?? new THREE.TextureLoader();
 
@@ -139,7 +144,7 @@ export async function loadTextureForElement(
     return { index: i };
   };
 
-  const uniforms: UniformMap = (options && (options.uniforms || options.initialUniforms)) || {};
+  const uniforms: UniformMap = (options && (options.uniforms)) || {};
   if (!uniforms.uTexture) uniforms.uTexture = { value: textures[0] || null };
   if (!uniforms.uTexAspect) uniforms.uTexAspect = { value: 1 };
   if (!uniforms.uMeshAspect) uniforms.uMeshAspect = { value: 1 };
@@ -148,7 +153,7 @@ export async function loadTextureForElement(
   const meshAspect = (rect.width && rect.height) ? (rect.width / rect.height) : 1.0;
   uniforms.uMeshAspect.value = meshAspect;
 
-  let index = 0;
+  let index = options?.targetItem?.index ?? 0;
   if (textures.length) {
     index = applyTextureTriplet(uniforms, textures, index, threeHelper).index;
   }
@@ -157,8 +162,16 @@ export async function loadTextureForElement(
   const switchTexture = (dir: number = 1) => {
     index = normalizeIndex(index + dir, total);
     index = applyTextureTriplet(uniforms, textures, index, threeHelper).index;
+    if (options?.targetItem) options.targetItem.index = index;
     return index;
   };
 
-  return { textures, switchTexture };
+  // If a targetItem is provided, populate it directly
+  if (options?.targetItem) {
+    options.targetItem.textures = textures;
+    options.targetItem.switchTexture = switchTexture;
+    options.targetItem.index = index;
+  }
+
+  return textures;
 }

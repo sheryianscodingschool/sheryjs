@@ -1,23 +1,21 @@
-import * as THREE from 'three';
+import { DebugConfig, Uniforms } from '../../../types';
 import scaleMode from '../features/scaleMode';
 import shapeModifier from '../features/shapeModifier';
 
-export function createBaseUniforms() {
-  return {
+function createBaseUniforms(): Uniforms {
+  const baseUniforms: Uniforms = {
     uTime: { value: 0 },
-    uTimeSpeed: { value: 1 }
+    uTimeSpeed: { value: 1 },
   };
+  return baseUniforms;
 }
 
-export function createUniforms(opts: any, el: Element) {
-  const base = createBaseUniforms();
-  const scaleUniforms = scaleMode(el);
+export function createUniforms(el: Element, debug?: boolean) {
+  const uniforms: Uniforms = createBaseUniforms();
+  uniforms.__el = el;
 
-  const shapeUniforms = shapeModifier(el);
+  scaleMode(el, uniforms, !!debug);
+  shapeModifier(el, uniforms, !!debug);
 
-  return {
-    ...base,
-    ...scaleUniforms,
-    ...shapeUniforms
-  };
+  return uniforms;
 }

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { Uniforms, DebugConfig } from '../../../types';
+import { addBinding, debugUI } from '../helpers/debugUI';
 
-export default function shapeModifier(el?: Element) {
+export default function shapeModifier(el?: Element, uniforms?: Uniforms, debug?: boolean) {
     let shapeRadius = 0.0; // default
 
     if (el && typeof window !== 'undefined' && el instanceof HTMLElement) {
@@ -49,12 +51,28 @@ export default function shapeModifier(el?: Element) {
         }
     }
 
-    return {
+    const local: Uniforms = {
         uShapeRadius: { value: shapeRadius },
         uShapeEdgeSoftness: { value: 0.0 },
         uShapePosition: { value: new THREE.Vector2(0.0, 0.0) },
         uShapeScale: { value: new THREE.Vector2(1.0, 1.0) },
         uIgnoreShapeAspect: { value: true },
         uSquareShape: { value: false }
-    } as const;
+    };
+
+    if (uniforms) {
+        Object.assign(uniforms, local);
+    }
+
+    if (debug && uniforms && el) {
+        const tabs = debugUI();
+        addBinding(tabs?.shape!, uniforms, uniforms.uShapeRadius!, { min: 0, max: 1, step: 0.001, label: 'Radius' });
+        addBinding(tabs?.shape!, uniforms, uniforms.uShapeEdgeSoftness!, { min: 0, max: 1, step: 0.001, label: 'Edge Softness' });
+        addBinding(tabs?.shape!, uniforms, uniforms.uIgnoreShapeAspect!, { label: 'Ignore Aspect' });
+        addBinding(tabs?.shape!, uniforms, uniforms.uSquareShape!, { label: 'Square Shape' });
+        addBinding(tabs?.shape!, uniforms, uniforms.uShapePosition!, { min: -1, max: 1, step: 0.001, label: 'Position' });
+        addBinding(tabs?.shape!, uniforms, uniforms.uShapeScale!, { min: 0, max: 2, step: 0.001, label: 'Scale' });
+    }
+
+    return local;
 }

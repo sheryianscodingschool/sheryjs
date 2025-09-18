@@ -25,7 +25,7 @@ uniform float uTime;
 #include <masker_vars>
 
 void tempEffect(inout vec2 uv) {
-    float wave = sin(uv.y * 2.0 + uTime * 2.0) * 0.03;
+    float wave = sin(uv.y * 20.0 + uTime * 2.0) * 0.03;
     uv = uv + vec2(wave, 0.0);
 }
 

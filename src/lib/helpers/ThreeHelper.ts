@@ -21,16 +21,16 @@ export class ThreeHelper {
 
     constructor(private mouse: MouseState) { }
 
-    public create() {        
+    public create() {
         Object.assign(this, THREE)
 
         if (this._renderer) return;
 
-    // Initialize renderer
-    this._renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-    // Clamp devicePixelRatio to avoid excessive GPU load on high-DPR displays
-    this._renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    // Note: keep output encoding untouched to avoid type mismatches with @types/three
+        // Initialize renderer
+        this._renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+        // Clamp devicePixelRatio to avoid excessive GPU load on high-DPR displays
+        this._renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        // Note: keep output encoding untouched to avoid type mismatches with @types/three
         this._renderer.setSize(this.width, this.height);
         this._renderer.toneMapping = THREE.ACESFilmicToneMapping;
         this._renderer.toneMappingExposure = 1;
@@ -43,8 +43,8 @@ export class ThreeHelper {
         (this._textureLoader as any).setCrossOrigin?.('anonymous');
         (this._textureLoader as any).crossOrigin = 'anonymous';
         this._gltfLoader = new GLTFLoader();
-    // Initialize clock for delta-time
-    this._clock = new THREE.Clock();
+        // Initialize clock for delta-time
+        this._clock = new THREE.Clock();
 
         // Attach to DOM
         const container = createElem(this.containerId, document.body);
@@ -59,7 +59,7 @@ export class ThreeHelper {
         this._scene = new Scene(this._camera);
         this._raycaster = new THREE.Raycaster();
     }
-    
+
     public resize = () => {
         if (!this._renderer || !this._camera) return;
 
@@ -70,7 +70,7 @@ export class ThreeHelper {
         this.width = w;
         this.height = h;
 
-        this._renderer.setSize(w, h );
+        this._renderer.setSize(w, h);
         this._camera.aspect = w / h;
         this._camera.updateProjectionMatrix();
     };
@@ -93,7 +93,7 @@ export class ThreeHelper {
     public remove(obj: THREE.Object3D) {
         this._scene?.remove(obj);
     }
-    
+
     // Expose getters with error checks
     get scene(): Scene {
         if (!this._scene) throw new Error('Call create() before accessing scene');

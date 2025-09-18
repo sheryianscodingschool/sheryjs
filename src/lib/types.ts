@@ -1,3 +1,5 @@
+import { THREE } from "..";
+
 export interface obj {
     [key: string]: any;
 }
@@ -82,4 +84,14 @@ export interface ImageEffectParams {
         squareShape?: boolean;
     };
     config?: obj;
+}
+
+export interface Uniforms {
+    __el?: Element;
+    [uniform: string]: any
+}
+
+export interface DebugConfig {
+    base?: Uniforms;
+    enabled?: boolean; // whether debug UI should be shown/registered by features
 }

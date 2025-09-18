@@ -1,8 +1,7 @@
 import gsap from "gsap";
-import { ImageEffectParams } from "../../types";
+import { DebugConfig, ImageEffectParams, Uniforms } from "../../types";
 import { getAll } from "../../Utils";
 import { ThreeHelper } from "../../helpers/ThreeHelper";
-import { debugUI } from './helpers/debugUI';
 
 import * as THREE from 'three';
 
@@ -10,23 +9,16 @@ import { loadTextureForElement } from './helpers/texture';
 import { createUniforms } from './helpers/uniforms';
 import { createMaterial, createMesh } from './helpers/mesh';
 import { createSharedResizeObserver, createMutationObserver } from './helpers/observers';
-import { TabApi } from "tweakpane";
-
-
-interface Uniforms {
-    [uniform: string]: { value: number | THREE.Texture | THREE.Vector2 | THREE.Color | boolean | string };
-}
+import { getSelectionManager } from './helpers/selection';
+import { setInitialDebugConfig, refreshDebugForElement } from './helpers/debugUI';
 
 interface Item {
     el: Element;
     material: THREE.ShaderMaterial;
     uniforms: Uniforms;
     mesh?: THREE.Mesh | null;
-    // All textures for this item (when multiple)
     textures?: THREE.Texture[];
-    // Current texture index in the textures array
     index?: number;
-    // Switch current texture: default next (dir=+1). Pass -1 to go back.
     switchTexture?: (dir?: number) => void;
 }
 
@@ -37,15 +29,10 @@ export default class ImageEffect {
     private sharedResizeObserver: ResizeObserver | null = null;
     private mutationObserver: MutationObserver | null = null;
     private sharedTextureLoader: THREE.TextureLoader | null = null;
-    // no placeholders per user request
-
-    private tabs?: TabApi | null;
 
     private maxAnisotropy: number = 1;
-
-    private globalConfig: Uniforms = {}
-
-    private debugConfig: Uniforms = {}
+    // counter for generating stable data-key values for elements
+    private keyCounter: number = 0;
 
     constructor(private selector: string, private opts: ImageEffectParams, private three: ThreeHelper) {
         three.create();
@@ -55,34 +42,67 @@ export default class ImageEffect {
         // Get max anisotropy
         this.maxAnisotropy = this.three?.renderer?.capabilities?.getMaxAnisotropy?.() || 1;
 
-        // Start processing elements
-        this.create();
+    // register initial debug config (if user passed opts.config)
+    try { setInitialDebugConfig(this.opts?.config as any); } catch {}
 
-        // Setup debug UI if requested
-        if (this?.opts?.debug) this.tabs = debugUI(this.globalConfig, this.debugConfig);
+    // Start processing elements
+    this.create();
+
+        // Initialize selection overlay manager (kept outside of ImageEffect debug logic)
+        if (this?.opts?.debug) getSelectionManager();
 
         // Setup mutation observer
         this.mutationObserver = createMutationObserver((el: Element) => this.elToItem.has(el) && this.removeItem(el));
 
     }
 
-    private async initElement(el: Element, geometry: THREE.PlaneGeometry) {
+    private async initElement(el: HTMLElement, geometry: THREE.PlaneGeometry) {
 
-        // Create an empty uniforms object at the top and send it into the helper
+        // Create item and uniforms first; populate textures/switcher inside helper
         const uniforms: Uniforms = {};
-        const { textures, switchTexture } = await loadTextureForElement(el, this.sharedTextureLoader, this.maxAnisotropy, this.three, { uniforms });
+        const item: Item = { el, uniforms, material: {} as THREE.ShaderMaterial };
+        const textures = await loadTextureForElement(
+            el,
+            this.sharedTextureLoader,
+            this.maxAnisotropy,
+            this.three,
+            {
+                uniforms,
+                targetItem: item
+            }
+        );
 
         if (!textures || !textures.length) return;
 
         // create uniforms and material 
-        Object.assign(uniforms, createUniforms(this.opts, el));
+        Object.assign(uniforms, createUniforms(el, this?.opts?.debug));
+
+        // Apply any initial debug config for this element (if present)
+        try {
+            const key = (el as HTMLElement).dataset?.key;
+            if (key && this.opts?.config && (this.opts.config as any)[key]) {
+                const cfg = (this.opts.config as any)[key];
+                for (const u in cfg) {
+                    if (uniforms[u] && typeof (cfg[u]) === 'object' && 'value' in cfg[u]) {
+                        try { uniforms[u].value = cfg[u].value; } catch { }
+                    }
+                }
+            }
+        } catch {}
+        // refresh debug pane controls for this element so they reflect applied values
+    try { if (this.opts?.debug) refreshDebugForElement(el); } catch {}
         const extraDefines = (textures.length > 1) ? { USE_MULTIPLE_TEXTURES: '' } : undefined;
         const material = createMaterial(uniforms, extraDefines);
 
         const mesh = createMesh(geometry, material);
         this.three.scene.add(mesh, el);
 
-        const item: Item = { el, material, uniforms, mesh, textures, index: 0 };
+        Object.assign(item, { material, mesh });
+
+        // Register for click-to-select & outline if debug is enabled
+        if (this?.opts?.debug) {
+            getSelectionManager().register({ el, mesh, uniforms })
+        }
 
         // Wire resize observer lazily
         if (!this.sharedResizeObserver) {
@@ -102,14 +122,6 @@ export default class ImageEffect {
 
         this.items.push(item);
 
-        // Attach switcher if provided; keep item.index/texture in sync on call site
-        if (switchTexture) {
-            item.switchTexture = (dir?: number) => {
-                const idx = switchTexture(dir);
-                item.index = idx;
-            };
-        }
-
         // Hide original element only after textures are ready and mesh is created
         material.opacity = 1;
         gsap.set(el, { opacity: 0 });
@@ -117,7 +129,12 @@ export default class ImageEffect {
 
 
     async create() {
-        const elements = getAll(this.selector)
+        const elements: NodeListOf<Element> = getAll(this.selector);
+
+        [...elements].forEach((el: Element) => {
+            const h = el as HTMLElement;
+            if (!h.dataset.key) h.dataset.key = `shery-img-${++this.keyCounter}`;
+        });
 
         const geometry = new THREE.PlaneGeometry(1, 1, 16, 16);
 
@@ -127,7 +144,7 @@ export default class ImageEffect {
                 entries.forEach(entry => {
                     if (entry.isIntersecting) {
                         observer.unobserve(entry.target);
-                        this.initElement(entry.target as Element, geometry);
+                        this.initElement(entry.target as HTMLElement, geometry);
                     }
                 });
             }, { root: null, threshold: 0.01 });
@@ -135,7 +152,7 @@ export default class ImageEffect {
             [...elements].forEach(el => observer.observe(el));
         } else {
             // Fallback: init all immediately
-            await Promise.all([...elements].map(el => this.initElement(el as Element, geometry)));
+            await Promise.all([...elements].map(el => this.initElement(el as HTMLElement, geometry)));
         }
 
     }
@@ -168,6 +185,9 @@ export default class ImageEffect {
         // remove mesh from scene
         if (it.mesh) this.three.scene.remove(it.mesh);
 
+        // unregister selection
+        try { if (this?.opts?.debug) getSelectionManager().unregister(el); } catch { }
+
         // dispose material and textures
         try {
             if (it.material) {
@@ -195,6 +215,5 @@ export default class ImageEffect {
             if (it.el) this.removeItem(it.el);
         }
     }
-
 
 }

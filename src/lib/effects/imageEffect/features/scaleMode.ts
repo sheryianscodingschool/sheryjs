@@ -1,7 +1,9 @@
+import { DebugConfig, Uniforms } from '../../../types';
+import { addBinding, debugUI } from '../helpers/debugUI';
+
 type ScaleMode = 0 | 1 | 2; // 0=stretch, 1=cover, 2=contain
 
-// Single function export: returns scale mode uniform, deriving from element's CSS when available.
-export default function scaleMode(el?: Element) {
+export default function scaleMode(el?: Element, uniforms?: Uniforms, debug?: boolean) {
     // default cover
     let mode: ScaleMode = 1;
 
@@ -22,7 +24,7 @@ export default function scaleMode(el?: Element) {
                     mode = 2; // contain
                     break;
                 default:
-                    // leave as cover
+                    mode = 1; // cover
                     break;
             }
         } catch {
@@ -30,5 +32,18 @@ export default function scaleMode(el?: Element) {
         }
     }
 
-    return { uScaleMode: { value: mode } } as const;
+    const local = { uScaleMode: { value: mode as number } } as Uniforms;
+    if (uniforms) Object.assign(uniforms, local);
+
+    if (debug && uniforms && el) {
+        const tabs = debugUI();
+        addBinding(
+            tabs?.controls!,
+            uniforms,
+            uniforms.uScaleMode!,
+            { options: { Stretch: 0, Cover: 1, Contain: 2 }, label: 'Scale Mode' }
+        );
+    }
+
+    return local;
 }
