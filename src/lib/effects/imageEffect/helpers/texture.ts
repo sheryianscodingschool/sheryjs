@@ -1,124 +1,83 @@
 import * as THREE from 'three';
-import { fetchAsBlobUrl, canReadVideoFrame, createPlaceholderDataTexture, isCrossOrigin, waitForVideoReady } from '../../../Utils';
+import { fetchAsBlobUrl, canReadVideoFrame, isCrossOrigin, waitForVideoReady } from '../../../Utils';
 import { ThreeHelper } from '../../../helpers/ThreeHelper';
 
 export interface TextureLoadResult {
-  texture: THREE.Texture;
-  setupVideoTextureLater?: ((material: THREE.ShaderMaterial, uniforms: any) => Promise<void>) | null;
+  // Immediate textures if available (may be empty if we defer to 'ready')
+  textures: THREE.Texture[];
+  // Resolves to an array of final textures (VideoTexture or loaded image textures) when ready
+  ready?: Promise<THREE.Texture[]>;
 }
 
-export async function loadTextureForElement(el: Element, src: string, sharedTextureLoader: THREE.TextureLoader | null, sharedPlaceholderTexture: THREE.Texture | null, maxAnisotropy: number, three: ThreeHelper): Promise<TextureLoadResult> {
-  // start with placeholder
-  let texture: THREE.Texture = new THREE.Texture(createPlaceholderDataTexture());
-  texture.needsUpdate = true;
+export async function loadTextureForElement(el: Element, sharedTextureLoader: THREE.TextureLoader | null, maxAnisotropy: number, three: ThreeHelper): Promise<TextureLoadResult> {
+  // Collect targets: if element is a DIV, take its child media; otherwise use the element itself.
+  const isDivElement = (el.tagName && el.tagName.toLowerCase() === 'div');
+  const targets: Element[] = isDivElement
+    ? Array.from(el.querySelectorAll('img,video'))
+    : [el];
 
-  const isVideoElement = (el instanceof HTMLVideoElement) || (el.tagName && el.tagName.toLowerCase() === 'video');
+  // If nothing to process, return empty set
+  if (!targets.length) return { textures: [], ready: Promise.resolve([]) };
 
-  let setupVideoTextureLater: ((material: THREE.ShaderMaterial, uniforms: any) => Promise<void>) | null = null;
+  // Loader helper
+  const loadWith = (loader: THREE.TextureLoader, url: string) => new Promise<THREE.Texture>((resolve, reject) => {
+    loader.load(url, (tex) => resolve(tex), undefined, (err) => reject(err));
+  });
 
-  if (isVideoElement) {
-    const videoEl = el as HTMLVideoElement;
-    try { (videoEl as any).crossOrigin = 'anonymous'; videoEl.setAttribute && videoEl.setAttribute('crossorigin', 'anonymous'); } catch (e) {}
+  const loader = sharedTextureLoader || new THREE.TextureLoader();
 
-    if (!videoEl.src && src) {
-      try {
-        const blobUrl = await fetchAsBlobUrl(src);
-        videoEl.src = blobUrl || src;
-      } catch (e) { videoEl.src = src; }
-    }
+  // helper to process a single target element (img or video)
+  const processTarget = async (target: Element): Promise<THREE.Texture> => {
+    const isVideo = target instanceof HTMLVideoElement || (target.tagName && target.tagName.toLowerCase() === 'video');
+    if (isVideo) {
+      const videoEl = target as HTMLVideoElement;
+      videoEl.crossOrigin = 'anonymous';
+      videoEl.setAttribute('crossorigin', 'anonymous');
+      if (!videoEl.muted) videoEl.muted = true;
+      videoEl.play()?.catch(() => {});
 
-    if (!videoEl.muted) videoEl.muted = true;
-    try { videoEl.play().catch(() => {}); } catch (e) {}
+      const src = videoEl.currentSrc || videoEl.src || (videoEl.getAttribute('src') || '');
 
-    const placeholder = createPlaceholderDataTexture();
-    const tex = new THREE.Texture(placeholder);
-    tex.needsUpdate = true;
-    texture = tex;
-
-    setupVideoTextureLater = async (material: THREE.ShaderMaterial, uniforms: any) => {
       await waitForVideoReady(videoEl, 4000);
-
       let readable = canReadVideoFrame(videoEl);
       if (!readable && src && isCrossOrigin(videoEl.currentSrc || videoEl.src)) {
-        try { videoEl.pause(); } catch (_) {}
-        try { videoEl.src = ''; videoEl.load(); } catch (_) {}
-        try {
-          const blobUrl = await fetchAsBlobUrl(src);
-          videoEl.src = blobUrl || src;
-          await waitForVideoReady(videoEl, 2000);
-          try { await videoEl.play(); } catch (_) {}
+        const blobUrl = await fetchAsBlobUrl(src).catch(() => null);
+        if (blobUrl) {
+          videoEl.src = blobUrl;
+          await waitForVideoReady(videoEl, 2000).catch(() => {});
+          await videoEl.play().catch(() => {});
           readable = canReadVideoFrame(videoEl);
-        } catch (_) {}
+        }
       }
-
-      if (!readable && src) {
-        try {
-          const blobUrl = await fetchAsBlobUrl(src);
-          if (blobUrl && blobUrl !== videoEl.src) {
-            videoEl.src = blobUrl;
-            try { await videoEl.play(); } catch (_) {}
-            await new Promise(r => setTimeout(r, 50));
-            readable = canReadVideoFrame(videoEl);
-          }
-        } catch (_) {}
-      }
-
       if (!readable) {
-        console.error('[ImageEffect] Video frames are tainted by cross-origin policy; keeping placeholder texture.');
-        return;
+        console.error('[ImageEffect] Video frames are tainted by cross-origin policy; skipping this video texture.');
+        return new THREE.Texture();
       }
-
       const videoTex = new THREE.VideoTexture(videoEl);
       videoTex.generateMipmaps = false;
       videoTex.minFilter = THREE.LinearFilter;
       videoTex.magFilter = THREE.LinearFilter;
       videoTex.format = THREE.RGBAFormat;
-
-      uniforms.uTexture.value = videoTex;
-
-      const vw = Math.max(1, videoEl.videoWidth || 1);
-      const vh = Math.max(1, videoEl.videoHeight || 1);
-      if (uniforms.uTexAspect) uniforms.uTexAspect.value = vw / vh;
-
-      try { three.renderer.initTexture(videoTex); } catch (_) {}
-      material.needsUpdate = true;
-    };
-
-    texture.generateMipmaps = true;
-    texture.minFilter = THREE.LinearMipmapLinearFilter;
-    texture.magFilter = THREE.LinearFilter;
-    try { texture.anisotropy = three.renderer.capabilities.getMaxAnisotropy ? three.renderer.capabilities.getMaxAnisotropy() : maxAnisotropy; } catch (_) { texture.anisotropy = maxAnisotropy; }
-    texture.needsUpdate = true;
-  }
-
-  if (!isVideoElement) {
-    try {
-      let loadUrl = src;
-      try { const blobUrl = await fetchAsBlobUrl(src); if (blobUrl) loadUrl = blobUrl; } catch (_) {}
-
-      if (sharedTextureLoader) {
-        texture = await new Promise<THREE.Texture>((resolve, reject) => {
-          sharedTextureLoader!.load(loadUrl, (tex) => resolve(tex), undefined, (err) => reject(err));
-        });
-      } else {
-        const loader = new THREE.TextureLoader();
-        texture = await new Promise<THREE.Texture>((resolve, reject) => {
-          loader.load(loadUrl, (tex) => resolve(tex), undefined, (err) => reject(err));
-        });
-      }
-
-      texture.generateMipmaps = true;
-      texture.minFilter = THREE.LinearMipmapLinearFilter;
-      texture.magFilter = THREE.LinearFilter;
-      texture.anisotropy = maxAnisotropy;
-      texture.needsUpdate = true;
-    } catch (_) {
-      if (sharedPlaceholderTexture) texture = sharedPlaceholderTexture;
-      else { const placeholder = createPlaceholderDataTexture(); const tex = new THREE.Texture(placeholder); tex.needsUpdate = true; texture = tex; }
+      try { three.renderer.initTexture(videoTex); } catch { }
+      return videoTex;
     }
-  }
 
-  try { three.renderer.initTexture(texture); } catch (_) {}
+    // image element path
+    const imgEl = target as HTMLImageElement;
+    let url = (imgEl.getAttribute('src') || (imgEl as any).src || '').trim();
+    const blobUrl = url ? await fetchAsBlobUrl(url).catch(() => null) : null;
+    if (blobUrl) url = blobUrl;
+    const tex = await loadWith(loader, url);
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = maxAnisotropy;
+    tex.needsUpdate = true;
+    try { three.renderer.initTexture(tex); } catch { }
+    return tex;
+  };
 
-  return { texture, setupVideoTextureLater };
+  // Start all loads in parallel and return a ready promise resolving to all final textures
+  const ready = Promise.all(targets.map(processTarget));
+  return { textures: [], ready };
 }

@@ -2,12 +2,15 @@ import * as THREE from 'three';
 import vertexShader from '../shaders/vertex.glsl';
 import fragmentShader from '../shaders/fragment.glsl';
 
-export function createMaterial(uniforms: any) {
+export function createMaterial(uniforms: any, extraDefines?: Record<string, any>) {
+  const defines = { USE_SCALE_MODE_UNIFORM: '' } as Record<string, any>;
+  if (extraDefines) Object.assign(defines, extraDefines);
+
   const material = new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,
     uniforms,
-    defines: { USE_SCALE_MODE_UNIFORM: '' },
+    defines,
     opacity: 0,
     transparent: true
   });

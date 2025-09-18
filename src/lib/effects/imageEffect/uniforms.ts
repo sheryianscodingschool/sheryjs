@@ -22,6 +22,7 @@ export function createMergedUniforms(texture: THREE.Texture, meshAspect: number,
     || (opts && (opts as any).shapeModifier)
     || (opts && (opts as any).shape)
     || undefined;
+    
   const resolvedShape = shapeModifierHelper.resolve(cfgSection, el);
   const shapeUniforms = shapeModifierHelper.createUniforms(resolvedShape);
 

@@ -70,7 +70,7 @@ export function mouseEnlarger(element: string, opts?: MouseEnlargerParams) {
 }
 
 // ImageMasker lazy loader
-function imageMasker(element?: string, opts?: ImageMaskerParams) {
+export function imageMasker(element?: string, opts?: ImageMaskerParams) {
     import('./effects/ImageMasker').then((m) => {
         const ImageMasker = m.default ?? m;
         const masker = new ImageMasker(element ?? 'img', opts, mouse.state, _mfInstance);
@@ -80,7 +80,7 @@ function imageMasker(element?: string, opts?: ImageMaskerParams) {
 }
 
 // MakeMagnet lazy loader
-function makeMagnet(selector: string = 'img', opts: MakeMagnetParams = {}) {
+export function makeMagnet(selector: string = 'img', opts: MakeMagnetParams = {}) {
     import('./effects/MakeMagnet').then((m) => {
         const MakeMagnet = m.default ?? m;
         const magnet = new MakeMagnet(selector, opts, mouse.state, _mfInstance && _mfInstance.follower);
@@ -89,7 +89,7 @@ function makeMagnet(selector: string = 'img', opts: MakeMagnetParams = {}) {
 }
 
 // TextAnimator lazy loader
-function textAnimate(element: string, opts: TextAnimateParams = {}) {
+export function textAnimate(element: string, opts: TextAnimateParams = {}) {
     import('./effects/TextAnimator').then((m) => {
         const TextAnimator = m.default ?? m;
         new TextAnimator(element, opts);
@@ -97,7 +97,7 @@ function textAnimate(element: string, opts: TextAnimateParams = {}) {
 }
 
 // HoverWithMediaCircle lazy loader
-function hoverWithMediaCircle(selector: string, opts?: HoverWithMediaCircleParams) {
+export function hoverWithMediaCircle(selector: string, opts?: HoverWithMediaCircleParams) {
     import('./effects/HoverWithMediaCircle').then((m) => {
         const HoverWithMediaCircle = m.default ?? m;
         const hoverMedia = new HoverWithMediaCircle(selector, opts ?? {}, mouse.state);

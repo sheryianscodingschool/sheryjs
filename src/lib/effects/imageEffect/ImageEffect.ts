@@ -2,16 +2,15 @@ import gsap from "gsap";
 import { ImageEffectParams } from "../../types";
 import { getAll } from "../../Utils";
 import { ThreeHelper } from "../../helpers/ThreeHelper";
-import { DebugHelper } from "../../helpers/DebugHelper";
-import { buildImageEffectDebugUI } from './helpers/debugUI';
+import { debugUI } from './helpers/debugUI';
 
 import * as THREE from 'three';
 
-import { createPlaceholderDataTexture, copyToClipboard } from '../../Utils';
 import { loadTextureForElement } from './helpers/texture';
-import { createMergedUniforms } from './helpers/uniforms';
+import { createUniforms } from './helpers/uniforms';
 import { createMaterial, createMesh } from './helpers/mesh';
 import { createSharedResizeObserver, createMutationObserver } from './helpers/observers';
+import { TabApi } from "tweakpane";
 
 
 interface Uniforms {
@@ -23,8 +22,13 @@ interface Item {
     material: THREE.ShaderMaterial;
     texture: THREE.Texture;
     uniforms: Uniforms;
-    observer?: ResizeObserver | null;
     mesh?: THREE.Mesh | null;
+    // All textures for this item (when multiple)
+    textures?: THREE.Texture[];
+    // Current texture index in the textures array
+    index?: number;
+    // Switch current texture: default next (dir=+1). Pass -1 to go back.
+    switchTexture?: (dir?: number) => void;
 }
 
 export default class ImageEffect {
@@ -34,93 +38,111 @@ export default class ImageEffect {
     private sharedResizeObserver: ResizeObserver | null = null;
     private mutationObserver: MutationObserver | null = null;
     private sharedTextureLoader: THREE.TextureLoader | null = null;
-    private sharedPlaceholderTexture: THREE.Texture | null = null;
-    private debug?: DebugHelper | null = null;
+    // no placeholders per user request
+
+    private tabs?: TabApi | null;
+
     private maxAnisotropy: number = 1;
 
-    private debugProxy: any = {
-        masker: false,
-        maskVal: 1,
-        squareShape: false,
-        ignoreShapeAspect: true,
-        shapeRadius: 1,
-        shapeEdgeSoftness: 0,
-        shapePosition: { x: 0, y: 0 },
-        shapeScale: { x: 1, y: 1 },
-        shapeScaleAll: 1
-    };    
+    private globalConfig: Uniforms = {}
+
+    private debugConfig: Uniforms = {}
+
 
     constructor(private selector: string, private opts: ImageEffectParams, private three: ThreeHelper) {
-        three.create()
-        // prepare shared loader and placeholder
-        try {
-            this.sharedTextureLoader = new THREE.TextureLoader();
-        } catch (_) { this.sharedTextureLoader = null; }
-        try {
-            this.sharedPlaceholderTexture = new THREE.Texture(createPlaceholderDataTexture());
-            this.sharedPlaceholderTexture.needsUpdate = true;
-        } catch (_) { this.sharedPlaceholderTexture = null; }
-        try { this.maxAnisotropy = this.three.renderer.capabilities.getMaxAnisotropy ? this.three.renderer.capabilities.getMaxAnisotropy() : 1; } catch (_) { this.maxAnisotropy = 1; }
-        // lazy-init: create materials/meshes only when element is visible
-        this.create()
+        three.create();
 
-        // Debug pane (optional) — extracted to helper for readability
-        try {
-                if (this.opts && (this.opts as any).debug) {
-                    const { debug, tab } = buildImageEffectDebugUI((this.opts as any).debug, this.debugProxy, this.applyProxyToAll.bind(this));
-                    this.debug = debug;
-                    // tab is unused here but returned for potential future wiring
-                }
-        } catch (_) { this.debug = null; }
-        // bind resize so consumers can call or window can trigger
-        this.resize = this.resize.bind(this);
-        window.addEventListener('resize', this.resize);
-        // Setup mutation observer to detect removed elements and cleanup
-        try {
-            this.mutationObserver = createMutationObserver((el: Element) => {
-                if (this.elToItem.has(el)) this.removeItem(el);
-            });
-        } catch (_) { this.mutationObserver = null; }
+        this.sharedTextureLoader = new THREE.TextureLoader();
+
+        // Get max anisotropy
+        this.maxAnisotropy = this.three?.renderer?.capabilities?.getMaxAnisotropy?.() || 1;
+
+        // Start processing elements
+        this.create();
+
+        // Setup debug UI if requested
+        if (this?.opts?.debug) this.tabs = debugUI(this.globalConfig, this.debugConfig);
+
+        // Setup mutation observer
+        this.mutationObserver = createMutationObserver((el: Element) => this.elToItem.has(el) && this.removeItem(el));
+
     }
 
-    // Initialize a single element: load texture, create material and mesh
     private async initElement(el: Element, geometry: THREE.PlaneGeometry) {
-        const src = el.getAttribute('src') ?? 'https://images.unsplash.com/photo-1756990683708-afd38ed20f1f?w=700&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxmZWF0dXJlZC1waG90b3MtZmVlZHwzNHx8fGVufDB8fHx8fA%3D%3D';
 
-        // Delegate texture loading (images + videos) to helper
-        const { texture, setupVideoTextureLater } = await loadTextureForElement(el, src, this.sharedTextureLoader, this.sharedPlaceholderTexture, this.maxAnisotropy, this.three);
+        // Unified loading: helper handles div children internally and returns array
+        const { ready } = await loadTextureForElement(el, this.sharedTextureLoader, this.maxAnisotropy, this.three);
+        const texArr = await (ready ? ready.catch(() => []) : Promise.resolve([])) as THREE.Texture[];
 
-        const texImage: any = texture.image || {};
-        const texAspect = texImage && texImage.width && texImage.height ? (texImage.width / texImage.height) : 1.0;
+        if (!texArr.length) return;
 
-        const rect = (el as HTMLElement).getBoundingClientRect();
-        const meshAspect = rect.width && rect.height ? rect.width / rect.height : 1.0;
+        const texture = texArr[0];
+        const img0: any = (texture as any).image || {};
+        const texAspect = (img0.width && img0.height) ? (img0.width / img0.height) : ((img0.videoWidth && img0.videoHeight) ? (img0.videoWidth / img0.videoHeight) : 1);
 
-        // Build uniforms (scaleMode + shape + base)
-        const uniforms = createMergedUniforms(texture, meshAspect, texAspect, this.opts, el) as any;
+        const elH = el as HTMLElement;
+        let w = 0, h = 0;
 
-        // Create material and mesh using helpers
-        const material = createMaterial(uniforms);
+        const rect = elH.getBoundingClientRect();
+        w = rect.width || 0;
+        h = rect.height || 0;
+
+        const meshAspect = (w && h) ? (w / h) : 1.0;
+
+        const uniforms = createUniforms(texture, meshAspect, texAspect, this.opts, el) as any;
+        const textures = texArr;
+        let index = 0; // start at first texture
+        if (textures.length > 1) {
+            const prev = textures[(index - 1 + textures.length) % textures.length]; // last when index=0
+            const next = textures[(index + 1) % textures.length];
+            uniforms.uPrevTexture = { value: prev };
+            uniforms.uNextTexture = { value: next };
+        }
+
+        const material = texArr.length > 1 ? createMaterial(uniforms, { USE_MULTIPLE_TEXTURES: '' }) : createMaterial(uniforms);
         const mesh = createMesh(geometry, material);
         this.three.scene.add(mesh, el);
 
-    // Keep item and register resize observer
-    // Create per-item config object (defaults from opts.config if present)
-    const defaultConfig = ((this.opts && (this.opts as any).config) || {});
-    const configObj = { ...defaultConfig };
-    // per-item configs removed; we rely on global debugProxy instead
+        const item: Item = { el, material, texture, uniforms, mesh } as Item;
+        // attach textures and switching logic
+        item.textures = textures;
+        item.index = index;
+        item.switchTexture = (dir: number = 1) => {
+            if (!item.textures || item.textures.length === 0) return;
+            const n = item.textures.length;
+            item.index = ((item.index ?? 0) + dir) % n;
+            if (item.index < 0) item.index += n;
+            const cur = item.textures[item.index];
+            const prev = item.textures[(item.index - 1 + n) % n];
+            const next = item.textures[(item.index + 1) % n];
 
-    const item: Item = { el, material: material, texture, uniforms, observer: null, mesh } as Item;
+            // update uniforms
+            item.uniforms.uTexture.value = cur;
+            if (n > 1) {
+                if (item.uniforms.uPrevTexture) item.uniforms.uPrevTexture.value = prev;
+                else (item.uniforms as any).uPrevTexture = { value: prev };
+                if (item.uniforms.uNextTexture) item.uniforms.uNextTexture.value = next;
+                else (item.uniforms as any).uNextTexture = { value: next };
+            }
+
+            // update aspect for new current texture
+            const img: any = (cur as any).image || {};
+            const w0 = (img.width || img.videoWidth) || 1;
+            const h0 = (img.height || img.videoHeight) || 1;
+            if (item.uniforms.uTexAspect) item.uniforms.uTexAspect.value = Math.max(1, w0) / Math.max(1, h0);
+
+            try { this.three.renderer.initTexture(cur as any); } catch { }
+            item.material.needsUpdate = true;
+            item.texture = cur;
+        };
 
         if (!this.sharedResizeObserver) {
             this.sharedResizeObserver = createSharedResizeObserver((target: Element, w: number, h: number) => {
                 const it = this.elToItem.get(target);
                 if (!it) return;
-                            const newMeshAspect = (w && h) ? (w / h) : 1.0;
-                            const u = it.material.uniforms.uMeshAspect;
-                            if (u && typeof u.value === 'number' && Math.abs(u.value - newMeshAspect) > 1e-6) {
-                                u.value = newMeshAspect;
-                            }
+                const newMeshAspect = (w && h) ? (w / h) : 1.0;
+                const u = it.material.uniforms.uMeshAspect;
+                if (u && typeof u.value === 'number' && Math.abs(u.value - newMeshAspect) > 1e-6) u.value = newMeshAspect;
             });
         }
 
@@ -131,17 +153,9 @@ export default class ImageEffect {
 
         this.items.push(item);
 
-        // Per-item debug folders removed — global Shape tab controls are used instead
-
-        // If video upgrade exists, run it
-        if (setupVideoTextureLater) {
-            // let the promise run and surface errors to console; callers may attach their own handling
-            setupVideoTextureLater(material, uniforms).catch((e) => { console.error('setupVideoTextureLater error', e); });
-        }
-
-        // keep same fade-in behavior
+        // Hide original element only after textures are ready and mesh is created
         material.opacity = 1;
-        gsap.to(el, { opacity: 0 });
+        gsap.set(el, { opacity: 0 });
     }
 
 
@@ -170,12 +184,18 @@ export default class ImageEffect {
     }
 
     public resize = (): void => {
-        // Update mesh aspect uniform for each tracked item so shader can do 'cover' sampling
+        // No-op: sizing is handled by shared ResizeObserver which updates per-item uniforms
+        // kept for API compatibility (called by consumers on window resize if desired)
+    };
+
+    public update = (dt?: number): void => {
+        // Default to a reasonable fallback if dt isn't provided (assume ~60fps)
+        const delta = typeof dt === 'number' && isFinite(dt) ? dt : (1 / 60);
+
         this.items.forEach((it) => {
-            const rect = (it.el as HTMLElement).getBoundingClientRect();
-            const meshAspect = rect.width && rect.height ? rect.width / rect.height : 1.0;
-            if (it.material.uniforms.uMeshAspect) it.material.uniforms.uMeshAspect.value = meshAspect;
+            if (it.material.uniforms.uTime) it.material.uniforms.uTime.value += delta * it.material.uniforms.uTimeSpeed.value;
         });
+
     };
 
     // Remove a single element's item, unobserve and free resources
@@ -184,7 +204,7 @@ export default class ImageEffect {
         if (!it) return;
 
         // unobserve element
-    if (this.sharedResizeObserver) this.sharedResizeObserver.unobserve(el);
+        if (this.sharedResizeObserver) this.sharedResizeObserver.unobserve(el);
 
         // remove mesh from scene
         if (it.mesh) this.three.scene.remove(it.mesh);
@@ -207,50 +227,13 @@ export default class ImageEffect {
 
     // Destroy the ImageEffect instance: disconnect observers and cleanup all items
     public destroy() {
-    if (this.sharedResizeObserver) this.sharedResizeObserver.disconnect();
-    if (this.mutationObserver) this.mutationObserver.disconnect();
+        if (this.sharedResizeObserver) this.sharedResizeObserver.disconnect();
+        if (this.mutationObserver) this.mutationObserver.disconnect();
         // cleanup items
         for (const it of [...this.items]) {
             if (it.el) this.removeItem(it.el);
         }
-        // dispose debug helper if created
-    if (this.debug) this.debug.dispose();
-        this.debug = null;
-        // remove global listeners
-    window.removeEventListener('resize', this.resize);
     }
 
-    public update = (dt?: number): void => {
-        // Default to a reasonable fallback if dt isn't provided (assume ~60fps)
-        const delta = typeof dt === 'number' && isFinite(dt) ? dt : (1 / 60);
 
-        this.items.forEach((it) => {
-            if (it.material.uniforms.uTime) it.material.uniforms.uTime.value += delta * it.material.uniforms.uTimeSpeed.value;
-        });
-
-    };
-
-    // Apply debug proxy value to every item's uniforms if the matching uniform exists
-    private applyProxyToAll(key: string, value: any) {
-        for (const it of this.items) {
-            const u = (it.material.uniforms as any)[key] || (it.material.uniforms as any)[`u${key.charAt(0).toUpperCase()}${key.slice(1)}`];
-            if (u && 'value' in u) {
-                this.setUniformValue(u, value);
-            }
-        }
-    }
-
-    // Safely set a uniform's value, supporting Vector2 and scalars
-    private setUniformValue(uniform: any, value: any) {
-        if (uniform && uniform.value && typeof uniform.value.set === 'function') {
-            // assume Vector2-like with set(x,y) or Vector3 etc.
-            if (typeof value === 'object' && value !== null && 'x' in value && 'y' in value) {
-                uniform.value.set(value.x, value.y);
-            } else if (typeof value === 'number') {
-                uniform.value.set(value, value);
-            }
-        } else if (uniform) {
-            uniform.value = value;
-        }
-    }
 }

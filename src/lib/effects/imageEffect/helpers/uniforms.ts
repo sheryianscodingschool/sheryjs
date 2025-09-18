@@ -12,7 +12,7 @@ export function createBaseUniforms(texture: THREE.Texture, meshAspect: number, t
   };
 }
 
-export function createMergedUniforms(texture: THREE.Texture, meshAspect: number, texAspect: number, opts: any, el: Element) {
+export function createUniforms(texture: THREE.Texture, meshAspect: number, texAspect: number, opts: any, el: Element) {
   const base = createBaseUniforms(texture, meshAspect, texAspect);
   const optMode = (opts && (opts as any).scaleMode);
   const scaleModeNum = scaleModeHelper.resolve(optMode, el);
