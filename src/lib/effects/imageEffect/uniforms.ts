@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import scaleModeHelper from './features/scaleMode';
-import shapeModifierHelper from './features/shapeModifier';
+import scaleMode from './features/scaleMode';
+import shapeModifier from './features/shapeModifier';
 
 export function createBaseUniforms(texture: THREE.Texture, meshAspect: number, texAspect: number) {
   return {
@@ -14,17 +14,9 @@ export function createBaseUniforms(texture: THREE.Texture, meshAspect: number, t
 
 export function createMergedUniforms(texture: THREE.Texture, meshAspect: number, texAspect: number, opts: any, el: Element) {
   const base = createBaseUniforms(texture, meshAspect, texAspect);
-  const optMode = (opts && (opts as any).scaleMode);
-  const scaleModeNum = scaleModeHelper.resolve(optMode, el);
-  const scaleUniforms = scaleModeHelper.createUniforms(scaleModeNum);
+  const scaleUniforms = scaleMode(el);
 
-  const cfgSection = (opts && (opts as any).config && (opts as any).config.shapeModifier)
-    || (opts && (opts as any).shapeModifier)
-    || (opts && (opts as any).shape)
-    || undefined;
-    
-  const resolvedShape = shapeModifierHelper.resolve(cfgSection, el);
-  const shapeUniforms = shapeModifierHelper.createUniforms(resolvedShape);
+  const shapeUniforms = shapeModifier(el);
 
   return {
     ...base,

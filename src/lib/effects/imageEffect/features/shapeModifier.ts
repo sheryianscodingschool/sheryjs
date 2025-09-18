@@ -1,54 +1,11 @@
 import * as THREE from 'three';
 
-type ShapeOpts = {
-    shapeRadius?: number;
-    shapeEdgeSoftness?: number;
-    shapePosition?: [number, number];
-    shapeScale?: [number, number];
-    ignoreShapeAspect?: boolean;
-    squareShape?: boolean;
-}
+export default function shapeModifier(el?: Element) {
+    let shapeRadius = 0.0; // default
 
-export function solveShapeModifierConfig(config?: Partial<ShapeOpts>, el?: Element) {
-
-    const resolved = resolveShapeModifierConfig(config as any, el);
-
-    const shapeRadius = typeof resolved.shapeRadius === 'number' ? resolved.shapeRadius : 1.0;
-    const shapeEdgeSoftness = typeof resolved.shapeEdgeSoftness === 'number' ? resolved.shapeEdgeSoftness : 0.0;
-    const shapePosition = Array.isArray(resolved.shapePosition) ? resolved.shapePosition : [0.0, 0.0];
-    const shapeScale = Array.isArray(resolved.shapeScale) ? resolved.shapeScale : [1.0, 1.0];
-    const ignoreShapeAspect = typeof resolved.ignoreShapeAspect === 'boolean' ? resolved.ignoreShapeAspect : true;
-    const squareShape = typeof resolved.squareShape === 'boolean' ? resolved.squareShape : false;
-
-    return {
-        uShapeRadius: { value: shapeRadius },
-        uShapeEdgeSoftness: { value: shapeEdgeSoftness },
-        uShapePosition: { value: new THREE.Vector2(shapePosition[0], shapePosition[1]) },
-        uShapeScale: { value: new THREE.Vector2(shapeScale[0], shapeScale[1]) },
-        uIgnoreShapeAspect: { value: ignoreShapeAspect },
-        uSquareShape: { value: squareShape }
-    } as const;
-}
-
-/**
- * Resolve config into a partial ShapeOpts. Mirrors the old class.resolve behavior.
- */
-export function resolveShapeModifierConfig(configSection: unknown, el?: Element): ShapeOpts {
-    const cfg: any = configSection || {};
-
-    const result: ShapeOpts = {
-        shapeRadius: typeof cfg.shapeRadius === 'number' ? cfg.shapeRadius : undefined,
-        shapeEdgeSoftness: typeof cfg.shapeEdgeSoftness === 'number' ? cfg.shapeEdgeSoftness : undefined,
-        shapePosition: Array.isArray(cfg.shapePosition) ? cfg.shapePosition as [number, number] : undefined,
-        shapeScale: Array.isArray(cfg.shapeScale) ? cfg.shapeScale as [number, number] : undefined,
-        ignoreShapeAspect: typeof cfg.ignoreShapeAspect === 'boolean' ? cfg.ignoreShapeAspect : undefined,
-        squareShape: typeof cfg.squareShape === 'boolean' ? cfg.squareShape : undefined
-    };
-
-    if (el && el instanceof HTMLElement) {
+    if (el && typeof window !== 'undefined' && el instanceof HTMLElement) {
         try {
             const style = window.getComputedStyle(el);
-
             const rect = el.getBoundingClientRect();
             const denom = Math.max(1, Math.min(rect.width || 1, rect.height || 1));
             const numRe = /([0-9]*\.?[0-9]+)\s*(%|px)?/g;
@@ -85,15 +42,19 @@ export function resolveShapeModifierConfig(configSection: unknown, el?: Element)
 
             if (maxCorner !== -Infinity) {
                 const clamped = Math.max(0, Math.min(1, maxCorner));
-                if (result.shapeRadius === undefined) result.shapeRadius = clamped;
+                shapeRadius = clamped;
             }
-        } catch (e) {
-            // ignore errors in non-browser env
+        } catch {
+            // ignore in non-browser envs
         }
     }
 
-    return result;
+    return {
+        uShapeRadius: { value: shapeRadius },
+        uShapeEdgeSoftness: { value: 0.0 },
+        uShapePosition: { value: new THREE.Vector2(0.0, 0.0) },
+        uShapeScale: { value: new THREE.Vector2(1.0, 1.0) },
+        uIgnoreShapeAspect: { value: true },
+        uSquareShape: { value: false }
+    } as const;
 }
-
-// Keep a default export for existing imports that expect an object with createUniforms
-export default { resolve: resolveShapeModifierConfig, createUniforms: (cfg?: Partial<ShapeOpts>, el?: Element) => solveShapeModifierConfig(cfg, el) };
