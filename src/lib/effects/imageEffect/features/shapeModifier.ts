@@ -9,22 +9,8 @@ type ShapeOpts = {
     squareShape?: boolean;
 }
 
-/**
- * Simplified helper: accept a partial config and optional element, resolve defaults,
- * read CSS border-radius (if element provided) as a fallback for shapeRadius,
- * and return a uniforms object ready to pass to shaders.
- *
- * Defaults kept from the original implementation:
- * - shapeRadius: 1.0
- * - shapeEdgeSoftness: 0.0
- * - shapePosition: [0,0]
- * - shapeScale: [1,1]
- * - ignoreShapeAspect: true
- * - squareShape: false
- */
 export function solveShapeModifierConfig(config?: Partial<ShapeOpts>, el?: Element) {
-    // Reuse the resolver to obtain a ShapeOpts with possible undefined fields,
-    // then apply defaults and return uniforms.
+
     const resolved = resolveShapeModifierConfig(config as any, el);
 
     const shapeRadius = typeof resolved.shapeRadius === 'number' ? resolved.shapeRadius : 1.0;

@@ -20,7 +20,6 @@ interface Uniforms {
 interface Item {
     el: Element;
     material: THREE.ShaderMaterial;
-    texture: THREE.Texture;
     uniforms: Uniforms;
     mesh?: THREE.Mesh | null;
     // All textures for this item (when multiple)
@@ -48,7 +47,6 @@ export default class ImageEffect {
 
     private debugConfig: Uniforms = {}
 
-
     constructor(private selector: string, private opts: ImageEffectParams, private three: ThreeHelper) {
         three.create();
 
@@ -70,72 +68,23 @@ export default class ImageEffect {
 
     private async initElement(el: Element, geometry: THREE.PlaneGeometry) {
 
-        // Unified loading: helper handles div children internally and returns array
-        const { ready } = await loadTextureForElement(el, this.sharedTextureLoader, this.maxAnisotropy, this.three);
-        const texArr = await (ready ? ready.catch(() => []) : Promise.resolve([])) as THREE.Texture[];
+        // Create an empty uniforms object at the top and send it into the helper
+        const uniforms: Uniforms = {};
+        const { textures, switchTexture } = await loadTextureForElement(el, this.sharedTextureLoader, this.maxAnisotropy, this.three, { uniforms });
 
-        if (!texArr.length) return;
+        if (!textures || !textures.length) return;
 
-        const texture = texArr[0];
-        const img0: any = (texture as any).image || {};
-        const texAspect = (img0.width && img0.height) ? (img0.width / img0.height) : ((img0.videoWidth && img0.videoHeight) ? (img0.videoWidth / img0.videoHeight) : 1);
+        // create uniforms and material 
+        Object.assign(uniforms, createUniforms(this.opts, el));
+        const extraDefines = (textures.length > 1) ? { USE_MULTIPLE_TEXTURES: '' } : undefined;
+        const material = createMaterial(uniforms, extraDefines);
 
-        const elH = el as HTMLElement;
-        let w = 0, h = 0;
-
-        const rect = elH.getBoundingClientRect();
-        w = rect.width || 0;
-        h = rect.height || 0;
-
-        const meshAspect = (w && h) ? (w / h) : 1.0;
-
-        const uniforms = createUniforms(texture, meshAspect, texAspect, this.opts, el) as any;
-        const textures = texArr;
-        let index = 0; // start at first texture
-        if (textures.length > 1) {
-            const prev = textures[(index - 1 + textures.length) % textures.length]; // last when index=0
-            const next = textures[(index + 1) % textures.length];
-            uniforms.uPrevTexture = { value: prev };
-            uniforms.uNextTexture = { value: next };
-        }
-
-        const material = texArr.length > 1 ? createMaterial(uniforms, { USE_MULTIPLE_TEXTURES: '' }) : createMaterial(uniforms);
         const mesh = createMesh(geometry, material);
         this.three.scene.add(mesh, el);
 
-        const item: Item = { el, material, texture, uniforms, mesh } as Item;
-        // attach textures and switching logic
-        item.textures = textures;
-        item.index = index;
-        item.switchTexture = (dir: number = 1) => {
-            if (!item.textures || item.textures.length === 0) return;
-            const n = item.textures.length;
-            item.index = ((item.index ?? 0) + dir) % n;
-            if (item.index < 0) item.index += n;
-            const cur = item.textures[item.index];
-            const prev = item.textures[(item.index - 1 + n) % n];
-            const next = item.textures[(item.index + 1) % n];
+        const item: Item = { el, material, uniforms, mesh, textures, index: 0 };
 
-            // update uniforms
-            item.uniforms.uTexture.value = cur;
-            if (n > 1) {
-                if (item.uniforms.uPrevTexture) item.uniforms.uPrevTexture.value = prev;
-                else (item.uniforms as any).uPrevTexture = { value: prev };
-                if (item.uniforms.uNextTexture) item.uniforms.uNextTexture.value = next;
-                else (item.uniforms as any).uNextTexture = { value: next };
-            }
-
-            // update aspect for new current texture
-            const img: any = (cur as any).image || {};
-            const w0 = (img.width || img.videoWidth) || 1;
-            const h0 = (img.height || img.videoHeight) || 1;
-            if (item.uniforms.uTexAspect) item.uniforms.uTexAspect.value = Math.max(1, w0) / Math.max(1, h0);
-
-            try { this.three.renderer.initTexture(cur as any); } catch { }
-            item.material.needsUpdate = true;
-            item.texture = cur;
-        };
-
+        // Wire resize observer lazily
         if (!this.sharedResizeObserver) {
             this.sharedResizeObserver = createSharedResizeObserver((target: Element, w: number, h: number) => {
                 const it = this.elToItem.get(target);
@@ -152,6 +101,14 @@ export default class ImageEffect {
         }
 
         this.items.push(item);
+
+        // Attach switcher if provided; keep item.index/texture in sync on call site
+        if (switchTexture) {
+            item.switchTexture = (dir?: number) => {
+                const idx = switchTexture(dir);
+                item.index = idx;
+            };
+        }
 
         // Hide original element only after textures are ready and mesh is created
         material.opacity = 1;
@@ -198,6 +155,8 @@ export default class ImageEffect {
 
     };
 
+    // Note: no global switch methods; switching is available per-item via item.switchTexture
+
     // Remove a single element's item, unobserve and free resources
     public removeItem(el: Element) {
         const it = this.elToItem.get(el);
@@ -209,13 +168,15 @@ export default class ImageEffect {
         // remove mesh from scene
         if (it.mesh) this.three.scene.remove(it.mesh);
 
-        // dispose material and texture
+        // dispose material and textures
         try {
             if (it.material) {
                 it.material.dispose && it.material.dispose();
             }
-            if (it.texture) {
-                it.texture.dispose && it.texture.dispose();
+            if (it.textures && it.textures.length) {
+                for (const t of it.textures) {
+                    t && t.dispose && t.dispose();
+                }
             }
         } catch (_) { }
 

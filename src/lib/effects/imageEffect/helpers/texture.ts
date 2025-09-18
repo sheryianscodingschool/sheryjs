@@ -3,81 +3,162 @@ import { fetchAsBlobUrl, canReadVideoFrame, isCrossOrigin, waitForVideoReady } f
 import { ThreeHelper } from '../../../helpers/ThreeHelper';
 
 export interface TextureLoadResult {
-  // Immediate textures if available (may be empty if we defer to 'ready')
   textures: THREE.Texture[];
-  // Resolves to an array of final textures (VideoTexture or loaded image textures) when ready
-  ready?: Promise<THREE.Texture[]>;
+  switchTexture?: (dir?: number) => number;
 }
 
-export async function loadTextureForElement(el: Element, sharedTextureLoader: THREE.TextureLoader | null, maxAnisotropy: number, three: ThreeHelper): Promise<TextureLoadResult> {
-  // Collect targets: if element is a DIV, take its child media; otherwise use the element itself.
-  const isDivElement = (el.tagName && el.tagName.toLowerCase() === 'div');
-  const targets: Element[] = isDivElement
-    ? Array.from(el.querySelectorAll('img,video'))
-    : [el];
+type UniformValue<T> = { value: T };
+type UniformMap = Record<string, UniformValue<any>> & {
+  uTexture?: UniformValue<THREE.Texture | null>;
+  uPrevTexture?: UniformValue<THREE.Texture | null>;
+  uNextTexture?: UniformValue<THREE.Texture | null>;
+  uTexAspect?: UniformValue<number>;
+  uMeshAspect?: UniformValue<number>;
+};
 
-  // If nothing to process, return empty set
-  if (!targets.length) return { textures: [], ready: Promise.resolve([]) };
+const isVideoElement = (el: Element): el is HTMLVideoElement =>
+  el instanceof HTMLVideoElement || el.tagName.toLowerCase() === 'video';
 
-  // Loader helper
-  const loadWith = (loader: THREE.TextureLoader, url: string) => new Promise<THREE.Texture>((resolve, reject) => {
-    loader.load(url, (tex) => resolve(tex), undefined, (err) => reject(err));
+const isDivElement = (el: Element): el is HTMLDivElement =>
+  el instanceof HTMLDivElement || el.tagName.toLowerCase() === 'div';
+
+const normalizeIndex = (index: number, length: number) => (length ? ((index % length) + length) % length : 0);
+
+function getTextureAspect(texture: THREE.Texture): number {
+  const img: any = (texture as any).image || {};
+  const w = (img.width || img.videoWidth) || 1;
+  const h = (img.height || img.videoHeight) || 1;
+  return Math.max(1, w) / Math.max(1, h);
+}
+
+function initTextureSafe(three: ThreeHelper, texture: THREE.Texture) {
+  try { three.renderer.initTexture(texture as any); } catch { /* no-op */ }
+}
+
+export async function loadTextureForElement(
+  element: Element,
+  sharedTextureLoader: THREE.TextureLoader | null,
+  maxAnisotropy: number,
+  threeHelper: ThreeHelper,
+  options?: any
+): Promise<TextureLoadResult> {
+
+  const targets: Element[] = isDivElement(element) ? Array.from(element.querySelectorAll('img,video')) : [element];
+
+  if (!targets.length) return { textures: [], switchTexture: () => 0 };
+
+  const loader = sharedTextureLoader ?? new THREE.TextureLoader();
+
+  const loadWith = (ldr: THREE.TextureLoader, url: string) => new Promise<THREE.Texture>((resolve, reject) => {
+    ldr.load(url, tex => resolve(tex), undefined, err => reject(err));
   });
 
-  const loader = sharedTextureLoader || new THREE.TextureLoader();
+  const loadVideoTexture = async (videoEl: HTMLVideoElement): Promise<THREE.Texture> => {
+    videoEl.crossOrigin = 'anonymous';
+    videoEl.setAttribute('crossorigin', 'anonymous');
+    if (!videoEl.muted) videoEl.muted = true;
+    videoEl.play()?.catch(() => { });
 
-  // helper to process a single target element (img or video)
-  const processTarget = async (target: Element): Promise<THREE.Texture> => {
-    const isVideo = target instanceof HTMLVideoElement || (target.tagName && target.tagName.toLowerCase() === 'video');
-    if (isVideo) {
-      const videoEl = target as HTMLVideoElement;
-      videoEl.crossOrigin = 'anonymous';
-      videoEl.setAttribute('crossorigin', 'anonymous');
-      if (!videoEl.muted) videoEl.muted = true;
-      videoEl.play()?.catch(() => {});
+    const src = videoEl.currentSrc || videoEl.src || (videoEl.getAttribute('src') || '');
 
-      const src = videoEl.currentSrc || videoEl.src || (videoEl.getAttribute('src') || '');
+    await waitForVideoReady(videoEl, 4000);
+    let readable = canReadVideoFrame(videoEl);
 
-      await waitForVideoReady(videoEl, 4000);
-      let readable = canReadVideoFrame(videoEl);
-      if (!readable && src && isCrossOrigin(videoEl.currentSrc || videoEl.src)) {
-        const blobUrl = await fetchAsBlobUrl(src).catch(() => null);
-        if (blobUrl) {
-          videoEl.src = blobUrl;
-          await waitForVideoReady(videoEl, 2000).catch(() => {});
-          await videoEl.play().catch(() => {});
-          readable = canReadVideoFrame(videoEl);
-        }
+    if (!readable && src && isCrossOrigin(videoEl.currentSrc || videoEl.src)) {
+      const blobUrl = await fetchAsBlobUrl(src).catch(() => null);
+      if (blobUrl) {
+        videoEl.src = blobUrl;
+        await waitForVideoReady(videoEl, 2000).catch(() => { });
+        await videoEl.play().catch(() => { });
+        readable = canReadVideoFrame(videoEl);
       }
-      if (!readable) {
-        console.error('[ImageEffect] Video frames are tainted by cross-origin policy; skipping this video texture.');
-        return new THREE.Texture();
-      }
-      const videoTex = new THREE.VideoTexture(videoEl);
-      videoTex.generateMipmaps = false;
-      videoTex.minFilter = THREE.LinearFilter;
-      videoTex.magFilter = THREE.LinearFilter;
-      videoTex.format = THREE.RGBAFormat;
-      try { three.renderer.initTexture(videoTex); } catch { }
-      return videoTex;
     }
 
-    // image element path
-    const imgEl = target as HTMLImageElement;
+    if (!readable) {
+      console.error('[ImageEffect] Video frames are tainted by cross-origin policy; skipping this video texture.');
+      return new THREE.Texture();
+    }
+
+    const videoTexture = new THREE.VideoTexture(videoEl);
+    videoTexture.generateMipmaps = false;
+    videoTexture.minFilter = THREE.LinearFilter;
+    videoTexture.magFilter = THREE.LinearFilter;
+    videoTexture.format = THREE.RGBAFormat;
+    initTextureSafe(threeHelper, videoTexture);
+    return videoTexture;
+  };
+
+  const loadImageTexture = async (imgEl: HTMLImageElement): Promise<THREE.Texture> => {
     let url = (imgEl.getAttribute('src') || (imgEl as any).src || '').trim();
     const blobUrl = url ? await fetchAsBlobUrl(url).catch(() => null) : null;
     if (blobUrl) url = blobUrl;
-    const tex = await loadWith(loader, url);
-    tex.generateMipmaps = true;
-    tex.minFilter = THREE.LinearMipmapLinearFilter;
-    tex.magFilter = THREE.LinearFilter;
-    tex.anisotropy = maxAnisotropy;
-    tex.needsUpdate = true;
-    try { three.renderer.initTexture(tex); } catch { }
-    return tex;
+    const texture = await loadWith(loader, url);
+    texture.generateMipmaps = true;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.anisotropy = maxAnisotropy;
+    texture.needsUpdate = true;
+    initTextureSafe(threeHelper, texture);
+    return texture;
   };
 
-  // Start all loads in parallel and return a ready promise resolving to all final textures
-  const ready = Promise.all(targets.map(processTarget));
-  return { textures: [], ready };
+  const processTarget = async (target: Element): Promise<THREE.Texture> =>
+    isVideoElement(target) ? loadVideoTexture(target) : loadImageTexture(target as HTMLImageElement);
+
+  const textures = await Promise.all(targets.map(processTarget));
+
+  const applyTextureTriplet = (
+    uniforms: UniformMap,
+    list: THREE.Texture[],
+    index: number,
+    three: ThreeHelper
+  ) => {
+    if (!list.length) return { index: 0 };
+    const n = list.length;
+    const i = normalizeIndex(index, n);
+    const cur = list[i];
+    const prev = list[normalizeIndex(i - 1, n)];
+    const next = list[normalizeIndex(i + 1, n)];
+
+    if (!uniforms.uTexture) uniforms.uTexture = { value: cur };
+    else uniforms.uTexture.value = cur;
+
+    if (n > 1) {
+      uniforms.uPrevTexture = uniforms.uPrevTexture ? { value: prev } : { value: prev };
+      uniforms.uNextTexture = uniforms.uNextTexture ? { value: next } : { value: next };
+    }
+
+    if (uniforms.uTexAspect) uniforms.uTexAspect.value = getTextureAspect(cur);
+
+    initTextureSafe(three, cur as any);
+    if (n > 1) {
+      initTextureSafe(three, prev as any);
+      initTextureSafe(three, next as any);
+    }
+
+    return { index: i };
+  };
+
+  const uniforms: UniformMap = (options && (options.uniforms || options.initialUniforms)) || {};
+  if (!uniforms.uTexture) uniforms.uTexture = { value: textures[0] || null };
+  if (!uniforms.uTexAspect) uniforms.uTexAspect = { value: 1 };
+  if (!uniforms.uMeshAspect) uniforms.uMeshAspect = { value: 1 };
+
+  const rect = (element as any).getBoundingClientRect ? (element as any).getBoundingClientRect() : { width: 1, height: 1 };
+  const meshAspect = (rect.width && rect.height) ? (rect.width / rect.height) : 1.0;
+  uniforms.uMeshAspect.value = meshAspect;
+
+  let index = 0;
+  if (textures.length) {
+    index = applyTextureTriplet(uniforms, textures, index, threeHelper).index;
+  }
+
+  const total = textures.length;
+  const switchTexture = (dir: number = 1) => {
+    index = normalizeIndex(index + dir, total);
+    index = applyTextureTriplet(uniforms, textures, index, threeHelper).index;
+    return index;
+  };
+
+  return { textures, switchTexture };
 }

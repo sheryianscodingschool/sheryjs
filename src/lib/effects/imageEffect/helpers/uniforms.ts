@@ -2,18 +2,15 @@ import * as THREE from 'three';
 import scaleModeHelper from '../features/scaleMode';
 import shapeModifierHelper from '../features/shapeModifier';
 
-export function createBaseUniforms(texture: THREE.Texture, meshAspect: number, texAspect: number) {
+export function createBaseUniforms() {
   return {
-    uTexture: { value: texture },
-    uMeshAspect: { value: meshAspect },
-    uTexAspect: { value: texAspect },
     uTime: { value: 0 },
     uTimeSpeed: { value: 1 }
   };
 }
 
-export function createUniforms(texture: THREE.Texture, meshAspect: number, texAspect: number, opts: any, el: Element) {
-  const base = createBaseUniforms(texture, meshAspect, texAspect);
+export function createUniforms(opts: any, el: Element) {
+  const base = createBaseUniforms();
   const optMode = (opts && (opts as any).scaleMode);
   const scaleModeNum = scaleModeHelper.resolve(optMode, el);
   const scaleUniforms = scaleModeHelper.createUniforms(scaleModeNum);
