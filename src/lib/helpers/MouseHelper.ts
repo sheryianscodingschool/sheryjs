@@ -1,13 +1,22 @@
-import { MouseHelperOptions, MouseState } from "../types";
+import { MouseHelperOptions, MouseState } from '../types';
 
 type PointerCallback = (evt: PointerEvent, state: MouseState) => void;
 
 export default class MouseHelper {
-    public state: MouseState = { x: 0, y: 0, isDown: false, elem: null, velocityX: 0, velocityY: 0 };
+    public state: MouseState = {
+        pointer: { x: 0, y: 0 },
+        normalPointer: { x: -1, y: -1 },
+        isDown: false,
+        elem: null,
+        velocity: { x: 0, y: 0 },
+    };
+
 
     private target: HTMLElement | Window;
     private throttle: boolean;
     private decayFactor: number;
+    private targetRect: DOMRect | null = null;
+    private resizeObserver: ResizeObserver | null = null;
     private lastEvt: PointerEvent | null = null;
     private lastTime: number = 0;
     private rafId: number | null = null;
@@ -34,16 +43,39 @@ export default class MouseHelper {
         this._onExit = this._onExit.bind(this);
 
         this.target.addEventListener('pointermove', this._onMove, { passive: true });
+
+        // Always track pointer down/up so `state.isDown` is correct even when
+        // nobody has registered onDown/onUp callbacks yet. Previously these
+        // were added lazily which caused `isDown` to remain false in some
+        // consumers that read the shared MouseState directly.
+        this.target.addEventListener('pointerdown', this._onDown, { passive: true });
+        this.target.addEventListener('pointerup', this._onUp, { passive: true });
+
+        // Cache target rect when target is an element to avoid expensive
+        // getBoundingClientRect calls on every pointer event.
+        if (this.target instanceof HTMLElement) {
+            this.targetRect = this.target.getBoundingClientRect();
+            // Use ResizeObserver to update rect when element size changes
+            this.resizeObserver = new ResizeObserver(() => {
+                if (this.target instanceof HTMLElement) this.targetRect = this.target.getBoundingClientRect();
+            });
+            this.resizeObserver.observe(this.target);
+
+            // Also update on window resize, which may change layout/position
+            window.addEventListener('resize', this._onWindowResize);
+        }
     }
 
+    private _onWindowResize = () => {
+        if (this.target instanceof HTMLElement) this.targetRect = this.target.getBoundingClientRect();
+    };
+
     onDown(cb: PointerCallback): () => void {
-        if (!this.downCbs.length) this.target.addEventListener('pointerdown', this._onDown, { passive: true });
         this.downCbs.push(cb);
         return () => this._remove(this.downCbs, cb, 'pointerdown', this._onDown as EventListener);
     }
 
     onUp(cb: PointerCallback): () => void {
-        if (!this.upCbs.length) this.target.addEventListener('pointerup', this._onUp, { passive: true });
         this.upCbs.push(cb);
         return () => this._remove(this.upCbs, cb, 'pointerup', this._onUp as EventListener);
     }
@@ -80,6 +112,11 @@ export default class MouseHelper {
         if (this.target instanceof HTMLElement) {
             this.target.removeEventListener('pointerenter', this._onEnter as EventListener);
             this.target.removeEventListener('pointerleave', this._onExit as EventListener);
+            if (this.resizeObserver) {
+                try { this.resizeObserver.disconnect(); } catch (e) { /* ignore */ }
+                this.resizeObserver = null;
+            }
+            window.removeEventListener('resize', this._onWindowResize);
         }
         if (this.rafId != null) cancelAnimationFrame(this.rafId);
         if (this.decayRaf != null) cancelAnimationFrame(this.decayRaf);
@@ -138,14 +175,14 @@ export default class MouseHelper {
     }
 
     private _decay(): void {
-        const { velocityX, velocityY } = this.state;
-        if (Math.abs(velocityX) > 0.001 || Math.abs(velocityY) > 0.001) {
-            this.state.velocityX = velocityX * this.decayFactor;
-            this.state.velocityY = velocityY * this.decayFactor;
+        const { velocity } = this.state;
+        if (Math.abs(velocity.x) > 0.001 || Math.abs(velocity.y) > 0.001) {
+            this.state.velocity.x = velocity.x * this.decayFactor;
+            this.state.velocity.y = velocity.y * this.decayFactor;
             this.decayRaf = requestAnimationFrame(this._decay);
         } else {
-            this.state.velocityX = 0;
-            this.state.velocityY = 0;
+            this.state.velocity.x = 0;
+            this.state.velocity.y = 0;
             this.decayRaf = null;
         }
     }
@@ -153,12 +190,22 @@ export default class MouseHelper {
     private _update(evt: PointerEvent): void {
         const now = performance.now();
         const dt = now - this.lastTime || 16;
-        const dx = evt.clientX - this.state.x;
-        const dy = evt.clientY - this.state.y;
-        this.state.x = evt.clientX;
-        this.state.y = evt.clientY;
-        this.state.velocityX = dx / dt;
-        this.state.velocityY = dy / dt;
+        const dx = evt.clientX - this.state.pointer.x;
+        const dy = evt.clientY - this.state.pointer.y;
+        this.state.pointer.x = evt.clientX;
+        this.state.pointer.y = evt.clientY;
+
+        if (this.target instanceof HTMLElement && this.targetRect) {
+            const rect = this.targetRect;
+            // Guard against zero width/height
+            const w = rect.width || 1;
+            const h = rect.height || 1;
+            this.state.normalPointer.x = ((evt.clientX - rect.left) / w) * 2 - 1;
+            this.state.normalPointer.y = -((evt.clientY - rect.top) / h) * 2 + 1;
+        }
+
+        this.state.velocity.x = dx / dt;
+        this.state.velocity.y = dy / dt;
         this.lastTime = now;
     }
 

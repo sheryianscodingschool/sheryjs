@@ -68,8 +68,8 @@ export default class HoverWithMediaCircle {
         });
 
         this.update = (dt?: number) => {
-            this.setLeft(this.mouse.x);
-            this.setTop(this.mouse.y);
+            this.setLeft(this.mouse.pointer.x);
+            this.setTop(this.mouse.pointer.y);
         };
     }
 

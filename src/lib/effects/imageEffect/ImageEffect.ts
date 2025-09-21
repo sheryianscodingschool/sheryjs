@@ -1,21 +1,23 @@
 import gsap from "gsap";
-import { DebugConfig, ImageEffectParams, Uniforms } from "../../types";
+import { ImageEffectParams, Uniforms } from "../../types";
 import { getAll } from "../../Utils";
 import { ThreeHelper } from "../../helpers/ThreeHelper";
 
 import * as THREE from 'three';
 
 import { loadTextureForElement } from './helpers/texture';
-import { createUniforms } from './helpers/uniforms';
-import { createMaterial, createMesh } from './helpers/mesh';
+import { createMesh } from './helpers/mesh';
 import { createSharedResizeObserver, createMutationObserver } from './helpers/observers';
-import { getSelectionManager } from './helpers/selection';
-import { setInitialDebugConfig, refreshDebugForElement } from './helpers/debugUI';
+import { configureDebug } from './helpers/debugUI';
+import { MouseHelper } from './helpers/mouseHelper';
+import { bumpLayoutEpoch } from './helpers/rectCache';
+import { UniformsBuilder } from './helpers/uniforms';
 
 interface Item {
     el: Element;
     material: THREE.ShaderMaterial;
     uniforms: Uniforms;
+    uniformsBuilder: UniformsBuilder;
     mesh?: THREE.Mesh | null;
     textures?: THREE.Texture[];
     index?: number;
@@ -31,28 +33,40 @@ export default class ImageEffect {
     private sharedTextureLoader: THREE.TextureLoader | null = null;
 
     private maxAnisotropy: number = 1;
-    // counter for generating stable data-key values for elements
     private keyCounter: number = 0;
+    // helper that computes mouse/intercept state for items
+    public mouseHelper: MouseHelper;
 
     constructor(private selector: string, private opts: ImageEffectParams, private three: ThreeHelper) {
         three.create();
+
+        // initialize mouse helper
+        this.mouseHelper = new MouseHelper(this.three);
 
         this.sharedTextureLoader = new THREE.TextureLoader();
 
         // Get max anisotropy
         this.maxAnisotropy = this.three?.renderer?.capabilities?.getMaxAnisotropy?.() || 1;
 
-    // register initial debug config (if user passed opts.config)
-    try { setInitialDebugConfig(this.opts?.config as any); } catch {}
 
-    // Start processing elements
-    this.create();
+        // Configure debug globally for features (so they don't need to accept debug param each time)
+        try { configureDebug(!!this.opts?.debug); } catch { }
 
-        // Initialize selection overlay manager (kept outside of ImageEffect debug logic)
-        if (this?.opts?.debug) getSelectionManager();
+        // Start processing elements
+        this.create();
+
+    // Selection manager removed; rely on uIsSelected uniform + debug folder visibility loop.
 
         // Setup mutation observer
-        this.mutationObserver = createMutationObserver((el: Element) => this.elToItem.has(el) && this.removeItem(el));
+        this.mutationObserver = createMutationObserver((el: Element) => {
+            // Any structural DOM mutation near our elements can alter layout positions
+            bumpLayoutEpoch();
+            if (this.elToItem.has(el)) this.removeItem(el);
+        });
+
+        // Global layout-affecting events
+        window.addEventListener('resize', bumpLayoutEpoch, { passive: true });
+        window.addEventListener('scroll', bumpLayoutEpoch, { passive: true, capture: true });
 
     }
 
@@ -60,7 +74,10 @@ export default class ImageEffect {
 
         // Create item and uniforms first; populate textures/switcher inside helper
         const uniforms: Uniforms = {};
-        const item: Item = { el, uniforms, material: {} as THREE.ShaderMaterial };
+        const uniformsBuilder = new UniformsBuilder(el, this.mouseHelper);
+
+        const item: Item = { el, uniforms, uniformsBuilder, material: {} as THREE.ShaderMaterial };
+
         const textures = await loadTextureForElement(
             el,
             this.sharedTextureLoader,
@@ -75,7 +92,8 @@ export default class ImageEffect {
         if (!textures || !textures.length) return;
 
         // create uniforms and material 
-        Object.assign(uniforms, createUniforms(el, this?.opts?.debug));
+
+        Object.assign(uniforms, uniformsBuilder.getUniforms());
 
         // Apply any initial debug config for this element (if present)
         try {
@@ -88,21 +106,16 @@ export default class ImageEffect {
                     }
                 }
             }
-        } catch {}
-        // refresh debug pane controls for this element so they reflect applied values
-    try { if (this.opts?.debug) refreshDebugForElement(el); } catch {}
-        const extraDefines = (textures.length > 1) ? { USE_MULTIPLE_TEXTURES: '' } : undefined;
-        const material = createMaterial(uniforms, extraDefines);
+        } catch { }
 
-        const mesh = createMesh(geometry, material);
+    // No per-element debug refresh needed; bindings update directly on change.
+
+        const mesh = createMesh(geometry, textures, uniforms);
         this.three.scene.add(mesh, el);
 
-        Object.assign(item, { material, mesh });
+        Object.assign(item, { mesh });
 
-        // Register for click-to-select & outline if debug is enabled
-        if (this?.opts?.debug) {
-            getSelectionManager().register({ el, mesh, uniforms })
-        }
+        // Selection registration removed; selection now driven by uIsSelected uniform externally.
 
         // Wire resize observer lazily
         if (!this.sharedResizeObserver) {
@@ -110,7 +123,7 @@ export default class ImageEffect {
                 const it = this.elToItem.get(target);
                 if (!it) return;
                 const newMeshAspect = (w && h) ? (w / h) : 1.0;
-                const u = it.material.uniforms.uMeshAspect;
+                const u = it.uniforms.uMeshAspect;
                 if (u && typeof u.value === 'number' && Math.abs(u.value - newMeshAspect) > 1e-6) u.value = newMeshAspect;
             });
         }
@@ -123,7 +136,7 @@ export default class ImageEffect {
         this.items.push(item);
 
         // Hide original element only after textures are ready and mesh is created
-        material.opacity = 1;
+        mesh.material.opacity = 1;
         gsap.set(el, { opacity: 0 });
     }
 
@@ -133,7 +146,9 @@ export default class ImageEffect {
 
         [...elements].forEach((el: Element) => {
             const h = el as HTMLElement;
-            if (!h.dataset.key) h.dataset.key = `shery-img-${++this.keyCounter}`;
+            h.classList.add('____sheryImageEffectItem');
+            h.draggable = false;
+            if (!h.dataset.key) h.dataset.key = `SJS-IEK-${++this.keyCounter}`;
         });
 
         const geometry = new THREE.PlaneGeometry(1, 1, 16, 16);
@@ -158,8 +173,12 @@ export default class ImageEffect {
     }
 
     public resize = (): void => {
-        // No-op: sizing is handled by shared ResizeObserver which updates per-item uniforms
-        // kept for API compatibility (called by consumers on window resize if desired)
+        this.items.forEach((it) => {
+            if (it.material && it.uniforms.uResolution) {
+                it.uniforms.uResolution.value.x = innerWidth;
+                it.uniforms.uResolution.value.y = innerHeight;
+            }
+        });
     };
 
     public update = (dt?: number): void => {
@@ -167,12 +186,12 @@ export default class ImageEffect {
         const delta = typeof dt === 'number' && isFinite(dt) ? dt : (1 / 60);
 
         this.items.forEach((it) => {
-            if (it.material.uniforms.uTime) it.material.uniforms.uTime.value += delta * it.material.uniforms.uTimeSpeed.value;
+            it.uniformsBuilder.update(delta);
         });
 
+        // Mouse helper now used on-demand inside UniformsBuilder; no per-frame batch update needed.
     };
 
-    // Note: no global switch methods; switching is available per-item via item.switchTexture
 
     // Remove a single element's item, unobserve and free resources
     public removeItem(el: Element) {
@@ -185,8 +204,7 @@ export default class ImageEffect {
         // remove mesh from scene
         if (it.mesh) this.three.scene.remove(it.mesh);
 
-        // unregister selection
-        try { if (this?.opts?.debug) getSelectionManager().unregister(el); } catch { }
+    // Selection manager removed – no unregister necessary.
 
         // dispose material and textures
         try {
@@ -208,6 +226,9 @@ export default class ImageEffect {
 
     // Destroy the ImageEffect instance: disconnect observers and cleanup all items
     public destroy() {
+        // Remove global listeners
+        window.removeEventListener('resize', bumpLayoutEpoch);
+        window.removeEventListener('scroll', bumpLayoutEpoch, true as any);
         if (this.sharedResizeObserver) this.sharedResizeObserver.disconnect();
         if (this.mutationObserver) this.mutationObserver.disconnect();
         // cleanup items

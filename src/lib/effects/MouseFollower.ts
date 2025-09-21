@@ -56,11 +56,12 @@ export default class MouseFollower {
     onMove(): void {
         if (!this.follower || !this.setPos) return;
 
-        const { x, y, elem } = this.mouse;
+    const { x, y } = this.mouse.pointer;
+    const elem = this.mouse.elem;
 
-        this.setPos(x, y);
+    this.setPos(x, y);
 
-        if (!(elem instanceof HTMLElement)) return;
+    if (!(elem instanceof HTMLElement)) return;
 
         const isMask = elem.hasAttribute("mask-follower");
         const isHover = elem.hasAttribute("hoverMediaFollower");

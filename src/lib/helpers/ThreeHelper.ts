@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { createElem } from '../Utils';
-import { MouseState } from '../types';
 import Scene from 'scene-bridge-3d';
+import { MouseState } from '../types';
 
 export class ThreeHelper {
     private _renderer?: THREE.WebGLRenderer;
@@ -22,8 +22,6 @@ export class ThreeHelper {
     constructor(private mouse: MouseState) { }
 
     public create() {
-        Object.assign(this, THREE)
-
         if (this._renderer) return;
 
         // Initialize renderer
@@ -58,6 +56,7 @@ export class ThreeHelper {
         // Create scene and raycaster
         this._scene = new Scene(this._camera);
         this._raycaster = new THREE.Raycaster();
+        this._raycaster.params.Mesh = { threshold: 0.001 };
     }
 
     public resize = () => {
@@ -75,14 +74,16 @@ export class ThreeHelper {
         this._camera.updateProjectionMatrix();
     };
 
+
     public update = (dt?: number) => {
         if (!this._renderer || !this._scene || !this._camera || !this._raycaster) return;
-        this.mouseVec.set(this.mouse.x, this.mouse.y);
-        this._raycaster.setFromCamera(this.mouseVec, this._camera);
-
+        this.mouseVec.set(this.mouse.normalPointer.x, this.mouse.normalPointer.y);
         // Prefer Three.Clock delta if available to ensure consistent timing
         const delta = this._clock ? this._clock.getDelta() : dt;
-        (this.scene as any).update(delta);
+        this.scene.update(delta);
+
+        this._raycaster.setFromCamera(this.mouseVec, this._camera);
+
         this._renderer.render(this._scene, this._camera);
     };
 

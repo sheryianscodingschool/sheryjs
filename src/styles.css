@@ -221,3 +221,7 @@ div {
   top: 0;
   left: 0;
 }
+
+.____sheryImageEffectItem {
+  user-select: none;
+}

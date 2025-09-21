@@ -27,7 +27,8 @@ export default class MakeMagnet {
     }
 
     public update = (dt?: number) => {
-        const { x, y, elem: target } = this.mouse;
+    const { x, y } = this.mouse.pointer;
+    const target = this.mouse.elem;
 
         for (const el of this.elements) {
             const isHovered = target === el;

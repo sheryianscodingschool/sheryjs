@@ -56,13 +56,14 @@ export interface HoverWithMediaCircleParams {
 
 
 export interface MouseState {
-    x: number;
-    y: number;
+    pointer: { x: number; y: number };
+    normalPointer: { x: number; y: number }; // -1 to 1
     isDown: boolean;
     elem: HTMLElement | Window | null;
-    velocityX: number;
-    velocityY: number;
+    velocity: { x: number; y: number };
 }
+
+
 
 export interface MouseHelperOptions {
     target?: HTMLElement | Window;

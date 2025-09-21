@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { Uniforms, DebugConfig } from '../../../types';
-import { addBinding, debugUI } from '../helpers/debugUI';
+import { addBinding, createDebug } from '../helpers/debugUI';
 
-export default function shapeModifier(el?: Element, uniforms?: Uniforms, debug?: boolean) {
+export default function shapeModifier(el: Element, uniforms: Uniforms) {
     let shapeRadius = 0.0; // default
 
     if (el && typeof window !== 'undefined' && el instanceof HTMLElement) {
@@ -51,28 +51,23 @@ export default function shapeModifier(el?: Element, uniforms?: Uniforms, debug?:
         }
     }
 
-    const local: Uniforms = {
+
+    Object.assign(uniforms, {
         uShapeRadius: { value: shapeRadius },
         uShapeEdgeSoftness: { value: 0.0 },
         uShapePosition: { value: new THREE.Vector2(0.0, 0.0) },
         uShapeScale: { value: new THREE.Vector2(1.0, 1.0) },
         uIgnoreShapeAspect: { value: true },
         uSquareShape: { value: false }
-    };
+    });
 
-    if (uniforms) {
-        Object.assign(uniforms, local);
-    }
-
-    if (debug && uniforms && el) {
-        const tabs = debugUI();
-        addBinding(tabs?.shape!, uniforms, uniforms.uShapeRadius!, { min: 0, max: 1, step: 0.001, label: 'Radius' });
-        addBinding(tabs?.shape!, uniforms, uniforms.uShapeEdgeSoftness!, { min: 0, max: 1, step: 0.001, label: 'Edge Softness' });
-        addBinding(tabs?.shape!, uniforms, uniforms.uIgnoreShapeAspect!, { label: 'Ignore Aspect' });
-        addBinding(tabs?.shape!, uniforms, uniforms.uSquareShape!, { label: 'Square Shape' });
-        addBinding(tabs?.shape!, uniforms, uniforms.uShapePosition!, { min: -1, max: 1, step: 0.001, label: 'Position' });
-        addBinding(tabs?.shape!, uniforms, uniforms.uShapeScale!, { min: 0, max: 2, step: 0.001, label: 'Scale' });
-    }
-
-    return local;
+    // Tab index 1 corresponds to 'Shape'
+    createDebug(1, (page) => {
+        addBinding(page, uniforms, uniforms.uShapeRadius!, { min: 0, max: 1, step: 0.001, label: 'Radius' });
+        addBinding(page, uniforms, uniforms.uShapeEdgeSoftness!, { min: 0, max: 1, step: 0.001, label: 'Edge Softness' });
+        addBinding(page, uniforms, uniforms.uIgnoreShapeAspect!, { label: 'Ignore Aspect' });
+        addBinding(page, uniforms, uniforms.uSquareShape!, { label: 'Square Shape' });
+        addBinding(page, uniforms, uniforms.uShapePosition!, { min: -1, max: 1, step: 0.001, label: 'Position' });
+        addBinding(page, uniforms, uniforms.uShapeScale!, { min: 0, max: 2, step: 0.001, label: 'Scale' });
+    });
 }

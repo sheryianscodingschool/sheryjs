@@ -63,7 +63,7 @@ export default class ImageMasker {
             };
 
             const updatePos = (): void => {
-                const { x, y } = this.mouse;
+                const { x, y } = this.mouse.pointer;
                 const dx = x - rect.left;
                 const dy = y - rect.top;
                 setLeft(dx);

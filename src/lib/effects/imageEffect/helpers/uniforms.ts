@@ -1,21 +1,103 @@
-import { DebugConfig, Uniforms } from '../../../types';
+import { THREE } from '../../../..';
+import { Uniforms } from '../../../types';
+import { MouseHelper, MouseInfo, MouseReactiveItem } from './mouseHelper';
+import masker from '../features/masker';
 import scaleMode from '../features/scaleMode';
 import shapeModifier from '../features/shapeModifier';
 
-function createBaseUniforms(): Uniforms {
-  const baseUniforms: Uniforms = {
-    uTime: { value: 0 },
-    uTimeSpeed: { value: 1 },
+let initialSelectionAssigned = false;
+const allUniformSets: Uniforms[] = [];
+
+// Tunable constants kept outside the class so they are not reallocated
+const INTERCEPT_LERP = 0.07;
+const INTERCEPT_SNAP_EPS = 0.001;
+
+class UniformsBuilder {
+  private uniforms: Uniforms;
+  private mouseHelper?: MouseHelper;
+  private mouseItemRef?: MouseReactiveItem;
+
+  constructor(el: Element, mouseHelper?: MouseHelper) {
+    // Base uniforms + element reference
+    this.uniforms = this.createBaseUniforms();
+    this.uniforms.__el = el;
+
+    // Mouse reactive hook (optional)
+    this.mouseHelper = mouseHelper;
+    if (mouseHelper) {
+      this.mouseItemRef = { el, uniforms: this.uniforms, material: {} as any } as MouseReactiveItem;
+    }
+
+    // Feature injections (mutate uniforms as needed)
+    masker(el, this.uniforms);
+    scaleMode(el, this.uniforms);
+    shapeModifier(el, this.uniforms);
+
+    // Register for selection management
+    allUniformSets.push(this.uniforms);
+
+    // Click -> selection (cheap, reliable intent signal)
+    el.addEventListener('click', this.onClick, { passive: true });
+  }
+
+  private createBaseUniforms(): Uniforms {
+    const uniforms: Uniforms = {
+      uTime: { value: 0 },
+      uTimeSpeed: { value: 1 },
+      uMouse: { value: new THREE.Vector3(-1, -1, 0) },
+      uIntercept: { value: 0.0 },
+      uIsSelected: { value: false },
+      uResolution: { value: new THREE.Vector2(innerWidth, innerHeight) },
+    };
+
+    // First created instance becomes selected so there's always one
+    if (!initialSelectionAssigned) {
+      uniforms.uIsSelected.value = true;
+      initialSelectionAssigned = true;
+    }
+    return uniforms;
+  }
+
+  update(dt?: number) {
+    if (typeof dt === 'number' && this.uniforms.uTime && this.uniforms.uTimeSpeed) {
+      this.uniforms.uTime.value += dt * this.uniforms.uTimeSpeed.value;
+    }
+
+    if (this.mouseHelper && this.mouseItemRef) {
+      const info: MouseInfo = this.mouseHelper.getInfo(this.mouseItemRef);
+      this.uniforms.uMouse.value.set(info.x, info.y, info.isDown ? 1 : 0);
+
+      const next = THREE.MathUtils.lerp(this.uniforms.uIntercept.value, info.intercept, INTERCEPT_LERP);
+      this.uniforms.uIntercept.value = Math.abs(next - info.intercept) < INTERCEPT_SNAP_EPS ? info.intercept : next;
+    }
+  }
+
+  getUniforms(): Uniforms {
+    return this.uniforms;
+  }
+
+  private onClick = (e: Event) => {
+    e.stopPropagation();
+    if (this.uniforms.uIsSelected?.value) return; // already selected
+    this.clearOthersAndSelect();
   };
-  return baseUniforms;
+
+  private clearOthersAndSelect() {
+    for (const u of allUniformSets) {
+      if (u !== this.uniforms && u.uIsSelected) u.uIsSelected.value = false;
+    }
+    if (this.uniforms.uIsSelected) this.uniforms.uIsSelected.value = true;
+  }
+
+  // Optional structured cleanup
+  public dispose() {
+    const el = this.uniforms.__el as Element | undefined;
+    if (el) {
+      try { el.removeEventListener('click', this.onClick); } catch { /* noop */ }
+    }
+    const idx = allUniformSets.indexOf(this.uniforms);
+    if (idx >= 0) allUniformSets.splice(idx, 1);
+  }
 }
 
-export function createUniforms(el: Element, debug?: boolean) {
-  const uniforms: Uniforms = createBaseUniforms();
-  uniforms.__el = el;
-
-  scaleMode(el, uniforms, !!debug);
-  shapeModifier(el, uniforms, !!debug);
-
-  return uniforms;
-}
+export { UniformsBuilder };

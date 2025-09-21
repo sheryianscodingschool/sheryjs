@@ -1,2 +1,2 @@
-uniform bool masker;
-uniform float maskVal;
+uniform bool uMasker;
+uniform float uMaskVal;

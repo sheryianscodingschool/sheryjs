@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import vertexShader from '../shaders/vertex.glsl';
 import fragmentShader from '../shaders/fragment.glsl';
 
-export function createMaterial(uniforms: any, extraDefines?: Record<string, any>) {
-  const defines = { USE_SCALE_MODE_UNIFORM: '' } as Record<string, any>;
-  if (extraDefines) Object.assign(defines, extraDefines);
+export function createMesh(geometry: THREE.PlaneGeometry, textures: THREE.Texture[], uniforms: any,) {
+
+  const defines: Record<string, any> = { USE_SCALE_MODE_UNIFORM: '' };
+  if (textures.length > 1) defines.USE_MULTIPLE_TEXTURES = '';
 
   const material = new THREE.ShaderMaterial({
     vertexShader,
@@ -12,12 +13,9 @@ export function createMaterial(uniforms: any, extraDefines?: Record<string, any>
     uniforms,
     defines,
     opacity: 0,
-    transparent: true
+    transparent: true,
   });
+  
   material.needsUpdate = true;
-  return material;
-}
-
-export function createMesh(geometry: THREE.PlaneGeometry, material: THREE.ShaderMaterial) {
   return new THREE.Mesh(geometry, material);
 }
