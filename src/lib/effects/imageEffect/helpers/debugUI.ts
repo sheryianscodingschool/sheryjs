@@ -6,7 +6,7 @@ import { FolderApi, TabPageApi } from 'tweakpane';
 // Internal state
 let pane: DebugHelper | undefined;
 let tabPages: TabPageApi[] | undefined;
-let debugEnabled = false;
+let debugEnabled = false; // set via configureDebug()
 
 interface Group { folder: FolderApi; uniforms?: Uniforms }
 const groups: Group[] = [];
@@ -15,8 +15,8 @@ let visLoopActive = false;
 
 export function configureDebug(enable: boolean) { debugEnabled = enable; }
 
-export function debugUI(force = false) {
-    if (!debugEnabled && !force) return undefined;
+export function debugUI() {
+    if (!debugEnabled) return undefined;
     if (pane) return pane;
     pane = new DebugHelper({ title: 'ImageEffect Debug', width: 320 });
     const tab = pane.addTab({ pages: [ { title: 'Controls' }, { title: 'Shape' }, { title: 'Gooey' } ] });
@@ -28,6 +28,7 @@ export function debugUI(force = false) {
 // Folder creation with style trim (exact user-requested implementation)
 type AddFolderCapable = { addFolder?: (opts: { title: string }) => FolderApi };
 export function createDebugGroup(container: TabPageApi | FolderApi, title: string = 'Group'): FolderApi | undefined {
+    if (!debugEnabled) return undefined;
     const c = container as AddFolderCapable;
     const folder: FolderApi | undefined = c?.addFolder ? c.addFolder({ title }) : undefined;
     if (folder?.element) {
@@ -50,9 +51,10 @@ function registerGroup(folder: FolderApi) {
 }
 
 function startVisibilityLoop() {
-    if (visLoopActive) return;
+    if (!debugEnabled || visLoopActive) return;
     visLoopActive = true;
     const frame = () => {
+        if (!debugEnabled) return; // stop updating if debug disabled later
         for (const g of groups) {
             const sel = g.uniforms?.uIsSelected?.value;
             const selected = typeof sel === 'number' ? sel > 0.5 : !!sel;
@@ -64,7 +66,8 @@ function startVisibilityLoop() {
 }
 
 export function createDebug(tabIndex: number, cb: (group: FolderApi) => void) {
-    debugUI(true);
+    if (!debugEnabled) return; // gate entirely
+    debugUI();
     if (!tabPages || !tabPages[tabIndex]) return;
     const page = tabPages[tabIndex];
     const group = createDebugGroup(page, 'Group');
@@ -78,7 +81,7 @@ type BindingOptions = Record<string, unknown> & { label?: string };
 type BindingHost = { addBinding?: (obj: any, key: string, opts?: BindingOptions) => BindingHandle };
 
 export function addBinding(folder: FolderApi | undefined, uniforms: Uniforms, uniformRef: { value: any }, opts: BindingOptions) {
-    if (!folder) return;
+    if (!debugEnabled || !folder) return;
     // Associate uniforms with the top-level group containing this folder.
     const group = groupLookup.get(folder) || findAncestorGroup(folder);
     if (group && !group.uniforms) group.uniforms = uniforms;
