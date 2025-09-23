@@ -1,34 +1,136 @@
 // Minimal debug UI (pared down to essentials)
 import { DebugHelper } from '../../../helpers/DebugHelper';
 import { Uniforms } from '../../../types';
+import { copyToClipboard } from '../../../Utils';
 import { FolderApi, TabPageApi } from 'tweakpane';
 
+// -----------------------------
+// Types
+// -----------------------------
+type DebugStore = Record<string, Record<string, { value: unknown }>>;
+
+interface GroupRecord { folder: FolderApi; uniforms?: Uniforms }
+
+interface StoredBinding { proxy: { v: any }; handle?: BindingHandle }
+
+interface BindingHandle { on?: (evt: string, fn: (e: { value: any }) => void) => void; refresh?: () => void }
+type BindingOptions = Record<string, unknown> & { label?: string };
+type BindingHost = { addBinding?: (obj: any, key: string, opts?: BindingOptions) => BindingHandle };
+
+type AddFolderCapable = { addFolder?: (opts: { title: string }) => FolderApi };
+
+// -----------------------------
 // Internal state
-let pane: DebugHelper | undefined;
-let tabPages: TabPageApi[] | undefined;
-let debugEnabled = false; // set via configureDebug()
+// -----------------------------
+let debugPane: DebugHelper | undefined;
+let debugTabPages: TabPageApi[] | undefined;
+let isDebugEnabled = false; // set via configureDebug()
 
-interface Group { folder: FolderApi; uniforms?: Uniforms }
-const groups: Group[] = [];
-const groupLookup = new WeakMap<FolderApi, Group>();
-let visLoopActive = false;
+const debugStore: DebugStore = {};
+let buttonsAdded = false;
 
-export function configureDebug(enable: boolean) { debugEnabled = enable; }
+const registeredGroups: GroupRecord[] = [];
+const folderToGroupMap = new WeakMap<FolderApi, GroupRecord>();
+let visibilityLoopActive = false;
 
-export function debugUI() {
-    if (!debugEnabled) return undefined;
-    if (pane) return pane;
-    pane = new DebugHelper({ title: 'ImageEffect Debug', width: 320 });
-    const tab = pane.addTab({ pages: [ { title: 'Controls' }, { title: 'Shape' }, { title: 'Gooey' } ] });
-    tabPages = tab.pages;
-    startVisibilityLoop();
-    return pane;
+// Track created bindings so we can refresh when external config applies
+const storedBindings = new WeakMap<any, StoredBinding>();
+
+// -----------------------------
+// Helpers
+// -----------------------------
+function getElementKeyFromUniforms(uniforms?: Uniforms): string {
+    if (!uniforms) return 'global';
+    const el = (uniforms as any).__el as HTMLElement | undefined;
+    if (!el) return 'global';
+    if (el.dataset && el.dataset.key) return el.dataset.key;
+    if (el.id) return `#${el.id}`;
+    return 'el';
 }
 
-// Folder creation with style trim (exact user-requested implementation)
-type AddFolderCapable = { addFolder?: (opts: { title: string }) => FolderApi };
+function findAncestorGroup(folder: FolderApi): GroupRecord | undefined {
+    const el = (folder as any).element as HTMLElement | undefined;
+    if (!el) return;
+    for (const g of registeredGroups) {
+        const gel = (g.folder as any).element as HTMLElement | undefined;
+        if (gel && gel !== el && gel.contains(el)) return g;
+    }
+    return undefined;
+}
+
+// -----------------------------
+// Public API - Config access
+// -----------------------------
+export function getDebugConfig() { return debugStore; }
+
+export function exportDebugConfigJSON(pretty = true) {
+    // Keep backward-compatible stringify spacing
+    return JSON.stringify(debugStore, null as any, pretty ? 2 : 0);
+}
+
+export function applyDebugConfig(cfg: DebugStore | undefined) {
+    if (!cfg) return;
+    for (const key in cfg) {
+        if (!debugStore[key]) debugStore[key] = {} as any;
+        Object.assign(debugStore[key], cfg[key]);
+    }
+
+    // Attempt live application to existing groups
+    for (const g of registeredGroups) {
+        const k = getElementKeyFromUniforms(g.uniforms);
+        const block = debugStore[k];
+        if (!block) continue;
+        for (const uniformName in block) {
+            const rec = block[uniformName];
+            const target = (g.uniforms as any)[uniformName];
+            if (target && typeof target === 'object' && 'value' in target) {
+                try { target.value = rec.value; } catch { /* ignore */ }
+            }
+        }
+    }
+}
+
+// Record initial (pre-change) uniform values coming from an external config (opts.config)
+export function recordInitialConfig(uniforms: Uniforms, cfg: Record<string, any> | undefined) {
+    if (!cfg) return;
+    const key = getElementKeyFromUniforms(uniforms);
+    if (!debugStore[key]) debugStore[key] = {} as any;
+    for (const u in cfg) {
+        const target = (uniforms as any)[u];
+        if (target && typeof target === 'object' && 'value' in target) {
+            try { debugStore[key][u] = { value: target.value }; } catch { /* ignore */ }
+        }
+    }
+}
+
+// -----------------------------
+// Public API - enable / UI lifecycle
+// -----------------------------
+export function configureDebug(enable: boolean) { isDebugEnabled = enable; }
+
+export function debugUI() {
+    if (!isDebugEnabled) return undefined;
+    if (debugPane) return debugPane;
+    debugPane = new DebugHelper({ title: 'ImageEffect Debug', width: 340 });
+    injectButtons();
+    const tab = debugPane.addTab({ pages: [ { title: 'Controls' }, { title: 'Shape' }, { title: 'Gooey' } ] });
+    debugTabPages = tab.pages;
+    startVisibilityLoop();
+    return debugPane;
+}
+
+function injectButtons() {
+    if (!debugPane || buttonsAdded) return;
+    buttonsAdded = true;
+    const copyBtn = debugPane.addButton({ title: 'Copy Config' });
+    copyBtn.on('click', () => {
+        try { copyToClipboard(exportDebugConfigJSON(true)); } catch { /* ignore */ }
+    });
+}
+
+// Folder creation with style trim (preserve original behavior)
 export function createDebugGroup(container: TabPageApi | FolderApi, title: string = 'Group'): FolderApi | undefined {
-    if (!debugEnabled) return undefined;
+    if (!isDebugEnabled) return undefined;
     const c = container as AddFolderCapable;
     const folder: FolderApi | undefined = c?.addFolder ? c.addFolder({ title }) : undefined;
     if (folder?.element) {
@@ -44,18 +146,18 @@ export function createDebugGroup(container: TabPageApi | FolderApi, title: strin
 }
 
 function registerGroup(folder: FolderApi) {
-    if (groupLookup.has(folder)) return;
-    const rec: Group = { folder };
-    groups.push(rec);
-    groupLookup.set(folder, rec);
+    if (folderToGroupMap.has(folder)) return;
+    const rec: GroupRecord = { folder };
+    registeredGroups.push(rec);
+    folderToGroupMap.set(folder, rec);
 }
 
 function startVisibilityLoop() {
-    if (!debugEnabled || visLoopActive) return;
-    visLoopActive = true;
+    if (!isDebugEnabled || visibilityLoopActive) return;
+    visibilityLoopActive = true;
     const frame = () => {
-        if (!debugEnabled) return; // stop updating if debug disabled later
-        for (const g of groups) {
+        if (!isDebugEnabled) return; // stop updating if debug disabled later
+        for (const g of registeredGroups) {
             const sel = g.uniforms?.uIsSelected?.value;
             const selected = typeof sel === 'number' ? sel > 0.5 : !!sel;
             (g.folder as any).hidden = !selected;
@@ -66,39 +168,75 @@ function startVisibilityLoop() {
 }
 
 export function createDebug(tabIndex: number, cb: (group: FolderApi) => void) {
-    if (!debugEnabled) return; // gate entirely
+    if (!isDebugEnabled) return; // gate entirely
     debugUI();
-    if (!tabPages || !tabPages[tabIndex]) return;
-    const page = tabPages[tabIndex];
+    if (!debugTabPages || !debugTabPages[tabIndex]) return;
+    const page = debugTabPages[tabIndex];
     const group = createDebugGroup(page, 'Group');
     if (!group) return;
     registerGroup(group);
     cb(group);
 }
 
-interface BindingHandle { on?: (evt: string, fn: (e: { value: any }) => void) => void }
-type BindingOptions = Record<string, unknown> & { label?: string };
-type BindingHost = { addBinding?: (obj: any, key: string, opts?: BindingOptions) => BindingHandle };
-
+// -----------------------------
+// Bindings (addBinding / refresh)
+// -----------------------------
 export function addBinding(folder: FolderApi | undefined, uniforms: Uniforms, uniformRef: { value: any }, opts: BindingOptions) {
-    if (!debugEnabled || !folder) return;
-    // Associate uniforms with the top-level group containing this folder.
-    const group = groupLookup.get(folder) || findAncestorGroup(folder);
+    if (!isDebugEnabled || !folder) return;
+    const group = folderToGroupMap.get(folder) || findAncestorGroup(folder);
     if (group && !group.uniforms) group.uniforms = uniforms;
     const proxy = { v: uniformRef.value };
     const handle = (folder as unknown as BindingHost).addBinding?.(proxy, 'v', opts);
-    handle?.on?.('change', ev => { const v = (ev as any).value; uniformRef.value = v; proxy.v = v; });
+
+    const inferredName = (() => {
+        // attempt to infer uniform name (best-effort)
+        if (!group?.uniforms) return opts?.label || 'uniform';
+        for (const k in group.uniforms) {
+            if ((group.uniforms as any)[k] === uniformRef) return k;
+        }
+        return opts?.label || 'uniform';
+    })();
+
+    handle?.on?.('change', ev => {
+        const v = (ev as any).value;
+        uniformRef.value = v; proxy.v = v;
+        const key = getElementKeyFromUniforms(group?.uniforms);
+        if (!debugStore[key]) debugStore[key] = {} as any;
+        debugStore[key][inferredName] = { value: v };
+    });
+
+    // store for future refresh (external config)
+    storedBindings.set(uniformRef, { proxy, handle });
     return handle;
 }
 
-function findAncestorGroup(folder: FolderApi): Group | undefined {
-    const el = (folder as any).element as HTMLElement | undefined;
-    if (!el) return;
-    for (const g of groups) {
-        const gel = (g.folder as any).element as HTMLElement | undefined;
-        if (gel && gel !== el && gel.contains(el)) return g;
+// Refresh displayed values for a set of uniforms (after external config application)
+export function refreshBindingsForUniforms(uniforms: Uniforms | undefined) {
+    if (!isDebugEnabled || !uniforms) return;
+    for (const k in uniforms) {
+        const ref = (uniforms as any)[k];
+        if (ref && typeof ref === 'object' && 'value' in ref) {
+            const stored = storedBindings.get(ref);
+            if (stored) {
+                try { stored.proxy.v = ref.value; stored.handle?.refresh && stored.handle.refresh(); } catch { /* ignore */ }
+            }
+        }
     }
-    return undefined;
+}
+
+// Apply an initial per-element config block to uniforms, mirror into debug store, and refresh UI bindings.
+// cfg expected shape: { uniformName: { value: any } }
+export function applyInitialElementConfig(uniforms: Uniforms, cfg: Record<string, any> | undefined) {
+    if (!cfg || !uniforms) return;
+    try {
+        for (const u in cfg) {
+            if ((uniforms as any)[u] && typeof cfg[u] === 'object' && 'value' in cfg[u]) {
+                try { (uniforms as any)[u].value = cfg[u].value; } catch { /* ignore */ }
+            }
+        }
+        try { recordInitialConfig(uniforms, cfg); } catch { /* ignore */ }
+        try { refreshBindingsForUniforms(uniforms); } catch { /* ignore */ }
+    } catch { /* ignore */ }
 }
 
 export default debugUI;

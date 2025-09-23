@@ -26,9 +26,9 @@ uniform float uTime;
 // Use three.js ShaderChunk includes to bring in feature code.
 #include <scale_mode_vars>
 #include <shape_modifier_vars>
-#include <masker_vars>
+#include <image_masker_vars>
 
-void tempEffect(inout vec2 uv) {
+void rippleEffect(inout vec2 uv) {
     // Example effect: simple mouse ripple
     vec2 mouseUV = uMouse.xy;
     float isDown = uMouse.z;
@@ -44,19 +44,21 @@ void tempEffect(inout vec2 uv) {
     // uv = mix(uv, uv + rippleEffect, clamp(uIntercept, 0.0, 1.0));
 }
 
+
 void main() {
     vec2 uv = vUv;
-    #include <scale_mode pre>
-    #include <masker>
+    #include <scale_mode_pre>
+    #include <image_masker>
 
-    tempEffect(uv);
+    rippleEffect(uv);
 
     vec4 color = texture2D(uTexture, uv);
     gl_FragColor = color;
 
-    gl_FragColor.r = mix(gl_FragColor.r, 1.0, uIsSelected);
-    
-
     #include <scale_mode>
     #include <shape_modifier>
+
+    // three.js tone mapping and color space correction
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
 }

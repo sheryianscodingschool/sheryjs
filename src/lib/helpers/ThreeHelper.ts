@@ -32,6 +32,7 @@ export class ThreeHelper {
         this._renderer.setSize(this.width, this.height);
         this._renderer.toneMapping = THREE.ACESFilmicToneMapping;
         this._renderer.toneMappingExposure = 1;
+        this._renderer.outputColorSpace = THREE.SRGBColorSpace;
 
         // Initialize loaders
         this._textureLoader = new THREE.TextureLoader();

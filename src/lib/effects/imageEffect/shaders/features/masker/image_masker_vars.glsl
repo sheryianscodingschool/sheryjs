@@ -1,2 +1,2 @@
-uniform bool uMasker;
+uniform int uMasker;
 uniform float uMaskVal;

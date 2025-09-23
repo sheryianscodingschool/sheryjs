@@ -73,7 +73,6 @@ export class DebugHelper extends Pane {
         this.menu = (this as any).containerElem_ as HTMLElement | undefined;
         if (this.menu) {
             this.menu.style.width = `${width}px`;
-            this.menu.style.position = "fixed";
             this.menu.style.left = innerWidth - (width + 50) + "px";
             this.menu.style.top = `${top}px`;
 

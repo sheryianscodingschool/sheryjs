@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { loadTextureForElement } from './helpers/texture';
 import { createMesh } from './helpers/mesh';
 import { createSharedResizeObserver, createMutationObserver } from './helpers/observers';
-import { configureDebug } from './helpers/debugUI';
+import { configureDebug, applyInitialElementConfig } from './helpers/debugUI';
 import { MouseHelper } from './helpers/mouseHelper';
 import { bumpLayoutEpoch } from './helpers/rectCache';
 import { UniformsBuilder } from './helpers/uniforms';
@@ -50,16 +50,13 @@ export default class ImageEffect {
 
 
         // Configure debug globally for features (so they don't need to accept debug param each time)
-        try { configureDebug(!!this.opts?.debug); } catch { }
+        configureDebug(!!this.opts?.debug);
 
         // Start processing elements
         this.create();
 
-    // Selection manager removed; rely on uIsSelected uniform + debug folder visibility loop.
-
         // Setup mutation observer
         this.mutationObserver = createMutationObserver((el: Element) => {
-            // Any structural DOM mutation near our elements can alter layout positions
             bumpLayoutEpoch();
             if (this.elToItem.has(el)) this.removeItem(el);
         });
@@ -95,20 +92,8 @@ export default class ImageEffect {
 
         Object.assign(uniforms, uniformsBuilder.getUniforms());
 
-        // Apply any initial debug config for this element (if present)
-        try {
-            const key = (el as HTMLElement).dataset?.key;
-            if (key && this.opts?.config && (this.opts.config as any)[key]) {
-                const cfg = (this.opts.config as any)[key];
-                for (const u in cfg) {
-                    if (uniforms[u] && typeof (cfg[u]) === 'object' && 'value' in cfg[u]) {
-                        try { uniforms[u].value = cfg[u].value; } catch { }
-                    }
-                }
-            }
-        } catch { }
-
-    // No per-element debug refresh needed; bindings update directly on change.
+        // Apply initial config (if present) — concise, type-safe
+        this.opts?.config && applyInitialElementConfig(uniforms, this.opts.config[el.dataset?.key || '']);
 
         const mesh = createMesh(geometry, textures, uniforms);
         this.three.scene.add(mesh, el);
@@ -204,7 +189,7 @@ export default class ImageEffect {
         // remove mesh from scene
         if (it.mesh) this.three.scene.remove(it.mesh);
 
-    // Selection manager removed – no unregister necessary.
+        // Selection manager removed – no unregister necessary.
 
         // dispose material and textures
         try {
