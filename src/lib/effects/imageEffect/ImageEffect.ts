@@ -48,9 +48,8 @@ export default class ImageEffect {
         // Get max anisotropy
         this.maxAnisotropy = this.three?.renderer?.capabilities?.getMaxAnisotropy?.() || 1;
 
-
         // Configure debug globally for features (so they don't need to accept debug param each time)
-        configureDebug(!!this.opts?.debug);
+        configureDebug(!!this.opts?.debug, this.three);
 
         // Start processing elements
         this.create();
@@ -96,11 +95,11 @@ export default class ImageEffect {
         this.opts?.config && applyInitialElementConfig(uniforms, this.opts.config[el.dataset?.key || '']);
 
         const mesh = createMesh(geometry, textures, uniforms);
+
         this.three.scene.add(mesh, el);
+    
 
         Object.assign(item, { mesh });
-
-        // Selection registration removed; selection now driven by uIsSelected uniform externally.
 
         // Wire resize observer lazily
         if (!this.sharedResizeObserver) {

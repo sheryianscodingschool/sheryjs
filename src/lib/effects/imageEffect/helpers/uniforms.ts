@@ -4,6 +4,8 @@ import { MouseHelper, MouseInfo, MouseReactiveItem } from './mouseHelper';
 import masker from '../features/masker';
 import scaleMode from '../features/scaleMode';
 import shapeModifier from '../features/shapeModifier';
+import { ThreeHelper } from '../../../helpers/ThreeHelper';
+import { setDebugElem } from './debugUI';
 
 let initialSelectionAssigned = false;
 const allUniformSets: Uniforms[] = [];
@@ -17,16 +19,15 @@ class UniformsBuilder {
   private mouseHelper?: MouseHelper;
   private mouseItemRef?: MouseReactiveItem;
 
-  constructor(el: Element, mouseHelper?: MouseHelper) {
+  constructor(el: Element, mouseHelper?: MouseHelper, three?: ThreeHelper) {
     // Base uniforms + element reference
     this.uniforms = this.createBaseUniforms();
     this.uniforms.__el = el;
 
     // Mouse reactive hook (optional)
     this.mouseHelper = mouseHelper;
-    if (mouseHelper) {
-      this.mouseItemRef = { el, uniforms: this.uniforms, material: {} as any } as MouseReactiveItem;
-    }
+    if (mouseHelper) this.mouseItemRef = { el, uniforms: this.uniforms, material: {} } as MouseReactiveItem;
+
 
     // Feature injections (mutate uniforms as needed)
     masker(el, this.uniforms);
@@ -80,6 +81,7 @@ class UniformsBuilder {
     e.stopPropagation();
     if (this.uniforms.uIsSelected?.value) return; // already selected
     this.clearOthersAndSelect();
+    setDebugElem()
   };
 
   private clearOthersAndSelect() {
@@ -89,7 +91,6 @@ class UniformsBuilder {
     if (this.uniforms.uIsSelected) this.uniforms.uIsSelected.value = true;
   }
 
-  // Optional structured cleanup
   public dispose() {
     const el = this.uniforms.__el as Element | undefined;
     if (el) {

@@ -1,8 +1,13 @@
 // Minimal debug UI (pared down to essentials)
 import { DebugHelper } from '../../../helpers/DebugHelper';
+import { ThreeHelper } from '../../../helpers/ThreeHelper';
 import { Uniforms } from '../../../types';
 import { copyToClipboard } from '../../../Utils';
 import { FolderApi, TabPageApi } from 'tweakpane';
+import * as THREE from 'three';
+import gsap from 'gsap';
+
+
 
 // -----------------------------
 // Types
@@ -26,12 +31,15 @@ let debugPane: DebugHelper | undefined;
 let debugTabPages: TabPageApi[] | undefined;
 let isDebugEnabled = false; // set via configureDebug()
 
+let debugMesh: THREE.Mesh | null = null;
+let threeInstance: ThreeHelper | null = null;
+
 const debugStore: DebugStore = {};
 let buttonsAdded = false;
 
 const registeredGroups: GroupRecord[] = [];
 const folderToGroupMap = new WeakMap<FolderApi, GroupRecord>();
-let visibilityLoopActive = false;
+// visibility loop removed in favor of event-driven updates via `setDebugElem`
 
 // Track created bindings so we can refresh when external config applies
 const storedBindings = new WeakMap<any, StoredBinding>();
@@ -46,6 +54,19 @@ function getElementKeyFromUniforms(uniforms?: Uniforms): string {
     if (el.dataset && el.dataset.key) return el.dataset.key;
     if (el.id) return `#${el.id}`;
     return 'el';
+}
+
+export function setDebugElem() {
+    if (!isDebugEnabled) return;
+    // Update folder visibility immediately based on uIsSelected
+    for (const g of registeredGroups) {
+        const sel = g.uniforms?.uIsSelected?.value;
+        g.folder.hidden = !sel;
+        if (debugMesh && threeInstance && sel && g.uniforms && g.uniforms.__el) {
+            !debugMesh.visible && (debugMesh.visible = true);   
+            threeInstance.scene.setTracking(debugMesh, g.uniforms.__el as HTMLElement | null);
+        }
+    }
 }
 
 function findAncestorGroup(folder: FolderApi): GroupRecord | undefined {
@@ -106,17 +127,47 @@ export function recordInitialConfig(uniforms: Uniforms, cfg: Record<string, any>
 // -----------------------------
 // Public API - enable / UI lifecycle
 // -----------------------------
-export function configureDebug(enable: boolean) { isDebugEnabled = enable; }
+export function configureDebug(enable: boolean, three?: ThreeHelper) {
+    isDebugEnabled = enable;
+    threeInstance = three || null;
+    if (enable && three) {
+        // Create debug mesh and material
+        const debugGeometry = new THREE.PlaneGeometry(1, 1);
+        const debugMaterial = new THREE.MeshBasicMaterial({
+            wireframe: true
+        });
+        debugMesh = new THREE.Mesh(debugGeometry, debugMaterial);
+        debugMesh.position.z = 0.01;
+        debugMesh.visible = false;
+
+        // Animate color hue
+        const color = { hue: 0, saturation: 1, lightness: 0.3 };
+        debugMaterial.color = new THREE.Color().setHSL(color.hue, color.saturation, color.lightness);
+        gsap.to(color, {
+            duration: 5,
+            repeat: -1,
+            ease: "none",
+            hue: 1,
+            onUpdate: () => {
+                debugMaterial.color.setHSL(color.hue, color.saturation, color.lightness);
+            }
+        });
+
+        // Add to scene
+        three.scene.add(debugMesh);
+    }
+}
+
 
 export function debugUI() {
     if (!isDebugEnabled) return undefined;
     if (debugPane) return debugPane;
     debugPane = new DebugHelper({ title: 'ImageEffect Debug', width: 340 });
     injectButtons();
-    const tab = debugPane.addTab({ pages: [ { title: 'Controls' }, { title: 'Shape' }, { title: 'Gooey' } ] });
+    const tab = debugPane.addTab({ pages: [{ title: 'Controls' }, { title: 'Shape' }, { title: 'Gooey' }] });
     debugTabPages = tab.pages;
-    startVisibilityLoop();
-    return debugPane;
+    requestAnimationFrame(() => setDebugElem());
+    return debugPane; 
 }
 
 function injectButtons() {
@@ -152,20 +203,7 @@ function registerGroup(folder: FolderApi) {
     folderToGroupMap.set(folder, rec);
 }
 
-function startVisibilityLoop() {
-    if (!isDebugEnabled || visibilityLoopActive) return;
-    visibilityLoopActive = true;
-    const frame = () => {
-        if (!isDebugEnabled) return; // stop updating if debug disabled later
-        for (const g of registeredGroups) {
-            const sel = g.uniforms?.uIsSelected?.value;
-            const selected = typeof sel === 'number' ? sel > 0.5 : !!sel;
-            (g.folder as any).hidden = !selected;
-        }
-        requestAnimationFrame(frame);
-    };
-    requestAnimationFrame(frame);
-}
+// startVisibilityLoop removed: visibility is updated when `setDebugElem` is called.
 
 export function createDebug(tabIndex: number, cb: (group: FolderApi) => void) {
     if (!isDebugEnabled) return; // gate entirely
