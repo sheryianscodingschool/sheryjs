@@ -5,7 +5,7 @@ export function createSharedResizeObserver(onEntry: (target: Element, width: num
       for (const entry of entries) {
         const target = entry.target as Element;
         try {
-          const cr = (entry as any).contentRect as DOMRectReadOnly | undefined;
+          const cr = (entry ).contentRect as DOMRectReadOnly | undefined;
           const w = cr ? cr.width : (target as HTMLElement).getBoundingClientRect().width;
           const h = cr ? cr.height : (target as HTMLElement).getBoundingClientRect().height;
           onEntry(target, w, h);

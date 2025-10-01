@@ -71,7 +71,7 @@ export default defineConfig({
   ],
   loader: { '.glsl': 'text', },
   esbuildPlugins: [
-    glslIncludePlugin() as any,
-    glslPlugin({ minify: true, }) as any,
+    glslIncludePlugin() ,
+    glslPlugin({ minify: true, }) ,
   ],
 });

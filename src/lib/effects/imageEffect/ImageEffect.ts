@@ -212,7 +212,7 @@ export default class ImageEffect {
     public destroy() {
         // Remove global listeners
         window.removeEventListener('resize', bumpLayoutEpoch);
-        window.removeEventListener('scroll', bumpLayoutEpoch, true as any);
+        window.removeEventListener('scroll', bumpLayoutEpoch, true );
         if (this.sharedResizeObserver) this.sharedResizeObserver.disconnect();
         if (this.mutationObserver) this.mutationObserver.disconnect();
         // cleanup items

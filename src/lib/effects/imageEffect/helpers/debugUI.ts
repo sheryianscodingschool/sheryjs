@@ -49,7 +49,7 @@ const storedBindings = new WeakMap<any, StoredBinding>();
 // -----------------------------
 function getElementKeyFromUniforms(uniforms?: Uniforms): string {
     if (!uniforms) return 'global';
-    const el = (uniforms as any).__el as HTMLElement | undefined;
+    const el = (uniforms).__el as HTMLElement | undefined;
     if (!el) return 'global';
     if (el.dataset && el.dataset.key) return el.dataset.key;
     if (el.id) return `#${el.id}`;
@@ -63,17 +63,17 @@ export function setDebugElem() {
         const sel = g.uniforms?.uIsSelected?.value;
         g.folder.hidden = !sel;
         if (debugMesh && threeInstance && sel && g.uniforms && g.uniforms.__el) {
-            !debugMesh.visible && (debugMesh.visible = true);   
+            !debugMesh.visible && (debugMesh.visible = !!debugPane?.expanded);
             threeInstance.scene.setTracking(debugMesh, g.uniforms.__el as HTMLElement | null);
         }
     }
 }
 
 function findAncestorGroup(folder: FolderApi): GroupRecord | undefined {
-    const el = (folder as any).element as HTMLElement | undefined;
+    const el = (folder).element as HTMLElement | undefined;
     if (!el) return;
     for (const g of registeredGroups) {
-        const gel = (g.folder as any).element as HTMLElement | undefined;
+        const gel = (g.folder).element as HTMLElement | undefined;
         if (gel && gel !== el && gel.contains(el)) return g;
     }
     return undefined;
@@ -86,13 +86,13 @@ export function getDebugConfig() { return debugStore; }
 
 export function exportDebugConfigJSON(pretty = true) {
     // Keep backward-compatible stringify spacing
-    return JSON.stringify(debugStore, null as any, pretty ? 2 : 0);
+    return JSON.stringify(debugStore, null, pretty ? 2 : 0);
 }
 
 export function applyDebugConfig(cfg: DebugStore | undefined) {
     if (!cfg) return;
     for (const key in cfg) {
-        if (!debugStore[key]) debugStore[key] = {} as any;
+        if (!debugStore[key]) debugStore[key] = {};
         Object.assign(debugStore[key], cfg[key]);
     }
 
@@ -103,9 +103,9 @@ export function applyDebugConfig(cfg: DebugStore | undefined) {
         if (!block) continue;
         for (const uniformName in block) {
             const rec = block[uniformName];
-            const target = (g.uniforms as any)[uniformName];
+            const target = g.uniforms ? g.uniforms[uniformName] : undefined;
             if (target && typeof target === 'object' && 'value' in target) {
-                try { target.value = rec.value; } catch { /* ignore */ }
+                target.value = rec.value;
             }
         }
     }
@@ -115,11 +115,11 @@ export function applyDebugConfig(cfg: DebugStore | undefined) {
 export function recordInitialConfig(uniforms: Uniforms, cfg: Record<string, any> | undefined) {
     if (!cfg) return;
     const key = getElementKeyFromUniforms(uniforms);
-    if (!debugStore[key]) debugStore[key] = {} as any;
+    if (!debugStore[key]) debugStore[key] = {};
     for (const u in cfg) {
-        const target = (uniforms as any)[u];
+        const target = (uniforms)[u];
         if (target && typeof target === 'object' && 'value' in target) {
-            try { debugStore[key][u] = { value: target.value }; } catch { /* ignore */ }
+            debugStore[key][u] = { value: target.value };
         }
     }
 }
@@ -163,11 +163,12 @@ export function debugUI() {
     if (!isDebugEnabled) return undefined;
     if (debugPane) return debugPane;
     debugPane = new DebugHelper({ title: 'ImageEffect Debug', width: 340 });
+    debugPane.on('fold', () => debugMesh && (debugMesh.visible = !!debugPane?.expanded));
     injectButtons();
     const tab = debugPane.addTab({ pages: [{ title: 'Controls' }, { title: 'Shape' }, { title: 'Gooey' }] });
     debugTabPages = tab.pages;
     requestAnimationFrame(() => setDebugElem());
-    return debugPane; 
+    return debugPane;
 }
 
 function injectButtons() {
@@ -175,7 +176,7 @@ function injectButtons() {
     buttonsAdded = true;
     const copyBtn = debugPane.addButton({ title: 'Copy Config' });
     copyBtn.on('click', () => {
-        try { copyToClipboard(exportDebugConfigJSON(true)); } catch { /* ignore */ }
+        copyToClipboard(exportDebugConfigJSON(true));
     });
 }
 
@@ -230,16 +231,16 @@ export function addBinding(folder: FolderApi | undefined, uniforms: Uniforms, un
         // attempt to infer uniform name (best-effort)
         if (!group?.uniforms) return opts?.label || 'uniform';
         for (const k in group.uniforms) {
-            if ((group.uniforms as any)[k] === uniformRef) return k;
+            if ((group.uniforms)[k] === uniformRef) return k;
         }
         return opts?.label || 'uniform';
     })();
 
     handle?.on?.('change', ev => {
-        const v = (ev as any).value;
+        const v = (ev).value;
         uniformRef.value = v; proxy.v = v;
         const key = getElementKeyFromUniforms(group?.uniforms);
-        if (!debugStore[key]) debugStore[key] = {} as any;
+        if (!debugStore[key]) debugStore[key] = {};
         debugStore[key][inferredName] = { value: v };
     });
 
@@ -252,11 +253,12 @@ export function addBinding(folder: FolderApi | undefined, uniforms: Uniforms, un
 export function refreshBindingsForUniforms(uniforms: Uniforms | undefined) {
     if (!isDebugEnabled || !uniforms) return;
     for (const k in uniforms) {
-        const ref = (uniforms as any)[k];
+        const ref = (uniforms)[k];
         if (ref && typeof ref === 'object' && 'value' in ref) {
             const stored = storedBindings.get(ref);
             if (stored) {
-                try { stored.proxy.v = ref.value; stored.handle?.refresh && stored.handle.refresh(); } catch { /* ignore */ }
+                stored.proxy.v = ref.value;
+                stored.handle?.refresh && stored.handle.refresh();
             }
         }
     }
@@ -266,15 +268,11 @@ export function refreshBindingsForUniforms(uniforms: Uniforms | undefined) {
 // cfg expected shape: { uniformName: { value: any } }
 export function applyInitialElementConfig(uniforms: Uniforms, cfg: Record<string, any> | undefined) {
     if (!cfg || !uniforms) return;
-    try {
-        for (const u in cfg) {
-            if ((uniforms as any)[u] && typeof cfg[u] === 'object' && 'value' in cfg[u]) {
-                try { (uniforms as any)[u].value = cfg[u].value; } catch { /* ignore */ }
-            }
-        }
-        try { recordInitialConfig(uniforms, cfg); } catch { /* ignore */ }
-        try { refreshBindingsForUniforms(uniforms); } catch { /* ignore */ }
-    } catch { /* ignore */ }
+    for (const u in cfg) {
+        if (uniforms[u] && typeof cfg[u] === 'object' && 'value' in cfg[u]) uniforms[u].value = cfg[u].value;
+    }
+    recordInitialConfig(uniforms, cfg);
+    refreshBindingsForUniforms(uniforms);
 }
 
 export default debugUI;

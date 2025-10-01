@@ -3,7 +3,6 @@ import * as ImagePlugin from "@kitschpatrol/tweakpane-image-plugin";
 import * as TweakRotation from "@0b5vr/tweakpane-plugin-rotation";
 import { Pane } from "tweakpane";
 import * as tweakpane from "tweakpane";
-import { copyToClipboard } from '../Utils';
 
 /**
  * Make an element draggable by a handle.
@@ -65,10 +64,10 @@ export class DebugHelper extends Pane {
         const { expanded = false, title = "Debug Panel", width = 350, top = 30 } = opts;
         super({ title, expanded });
 
-    // Register plugins if present
-    this.registerPlugin(EssentialsPlugin);
-    this.registerPlugin(ImagePlugin);
-    this.registerPlugin(TweakRotation);
+        // Register plugins if present
+        this.registerPlugin(EssentialsPlugin);
+        this.registerPlugin(ImagePlugin);
+        this.registerPlugin(TweakRotation);
 
         this.menu = (this as any).containerElem_ as HTMLElement | undefined;
         if (this.menu) {

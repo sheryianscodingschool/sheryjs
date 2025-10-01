@@ -10,13 +10,11 @@ function ensureObserver() {
   try {
     observer = new ResizeObserver((entries) => {
       for (const e of entries) {
-        try {
-          const el = e.target as Element;
-          // Resize implies both size + potentially position shift; refresh immediately
-          const rect = el.getBoundingClientRect();
-          cache.set(el, rect);
-          rectEpoch.set(el, layoutEpoch);
-        } catch { /* ignore */ }
+        const el = e.target as Element;
+        // Resize implies both size + potentially position shift; refresh immediately
+        const rect = el.getBoundingClientRect();
+        cache.set(el, rect);
+        rectEpoch.set(el, layoutEpoch);
       }
     });
   } catch { observer = null; }
@@ -40,19 +38,19 @@ export function getRect(el: Element, force: boolean = false): DOMRect | null {
     if (!rect) return existing || null; // fall back to previous if measurement fails
     cache.set(el, rect);
     rectEpoch.set(el, layoutEpoch);
-    try { observer?.observe(el); } catch { /* ignore */ }
+    observer?.observe(el);
     return rect;
   }
   return existing;
 }
 
 export function unobserveRect(el: Element) {
-  try { observer?.unobserve(el); } catch { /* ignore */ }
+  observer?.unobserve(el);
   // keep cache entries; they are light and allow quick reuse
 }
 
 export function disconnectRectObserver() {
-  try { observer?.disconnect(); } catch { /* ignore */ }
+  observer?.disconnect();
   observer = null;
 }
 
