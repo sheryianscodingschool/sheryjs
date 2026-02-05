@@ -6,12 +6,14 @@ import { ThreeHelper } from "../../helpers/ThreeHelper";
 import * as THREE from 'three';
 
 import { loadTextureForElement } from './helpers/texture';
-import { createMesh } from './helpers/mesh';
+import { createMesh, createMaterial, getAvailableEffects } from './helpers/mesh';
 import { createSharedResizeObserver, createMutationObserver } from './helpers/observers';
 import { configureDebug, applyInitialElementConfig } from './helpers/debugUI';
 import { MouseHelper } from './helpers/mouseHelper';
 import { bumpLayoutEpoch } from './helpers/rectCache';
 import { UniformsBuilder } from './helpers/uniforms';
+import { setupInfiniteGooeyHandler } from './features/gooey';
+import effectSelector from './features/effectSelector';
 
 interface Item {
     el: Element;
@@ -22,6 +24,8 @@ interface Item {
     textures?: THREE.Texture[];
     index?: number;
     switchTexture?: (dir?: number) => void;
+    effect?: string;
+    setEffect?: (effect: string) => void;
 }
 
 export default class ImageEffect {
@@ -66,13 +70,21 @@ export default class ImageEffect {
 
     }
 
+
     private async initElement(el: HTMLElement, geometry: THREE.PlaneGeometry) {
 
         // Create item and uniforms first; populate textures/switcher inside helper
         const uniforms: Uniforms = {};
         const uniformsBuilder = new UniformsBuilder(el, this.mouseHelper);
 
-        const item: Item = { el, uniforms, uniformsBuilder, material: {} as THREE.ShaderMaterial };
+        const currentEffect = this.opts?.style || 'default';
+        const item: Item = { 
+            el, 
+            uniforms, 
+            uniformsBuilder, 
+            material: {} as THREE.ShaderMaterial,
+            effect: currentEffect,
+        };
 
         const textures = await loadTextureForElement(
             el,
@@ -87,19 +99,64 @@ export default class ImageEffect {
 
         if (!textures || !textures.length) return;
 
-        // create uniforms and material 
+        // Store textures on item for effect switching
+        item.textures = textures;
 
+        // create uniforms and material 
         Object.assign(uniforms, uniformsBuilder.getUniforms());
+        
+        // Set initial effect from style option if provided
+        if (this.opts?.style && uniforms.__uEffect) {
+            uniforms.__uEffect.value = this.opts.style;
+        }
 
         // Apply initial config (if present) — concise, type-safe
         this.opts?.config && applyInitialElementConfig(uniforms, this.opts.config[el.dataset?.key || '']);
 
-        const mesh = createMesh(geometry, textures, uniforms);
+        // Add effect selector to debug UI BEFORE creating mesh so uniforms are set up
+        effectSelector(uniforms, currentEffect, (newEffect) => {
+            item.setEffect?.(newEffect);
+        });
+
+        // Check if config changed the effect and use that value
+        const finalEffect = uniforms.__uEffect?.value || currentEffect;
+        const mesh = createMesh(geometry, textures, uniforms, finalEffect);
 
         this.three.scene.add(mesh, el);
-    
 
-        Object.assign(item, { mesh });
+        // Update item with mesh and material reference
+        item.mesh = mesh;
+        item.material = mesh.material as THREE.ShaderMaterial;
+        item.effect = finalEffect;
+
+        // Create setEffect function for runtime effect switching
+        item.setEffect = (newEffect: string) => {
+            if (item.effect === newEffect) return;
+            
+            // Dispose old material
+            item.material?.dispose?.();
+            
+            // Create new material with new effect
+            const newMaterial = createMaterial({
+                textures: item.textures || [],
+                uniforms: item.uniforms,
+                effect: newEffect,
+            });
+            
+            // Update mesh with new material
+            if (item.mesh) {
+                item.mesh.material = newMaterial;
+            }
+            
+            // Update item references
+            item.material = newMaterial;
+            item.effect = newEffect;
+            newMaterial.opacity = 1;
+            newMaterial.needsUpdate = true;
+        };
+
+        // Setup infinite gooey click handler now that textures are loaded
+        setupInfiniteGooeyHandler(el, uniforms, item);
 
         // Wire resize observer lazily
         if (!this.sharedResizeObserver) {
@@ -212,7 +269,7 @@ export default class ImageEffect {
     public destroy() {
         // Remove global listeners
         window.removeEventListener('resize', bumpLayoutEpoch);
-        window.removeEventListener('scroll', bumpLayoutEpoch, true );
+        window.removeEventListener('scroll', bumpLayoutEpoch, true);
         if (this.sharedResizeObserver) this.sharedResizeObserver.disconnect();
         if (this.mutationObserver) this.mutationObserver.disconnect();
         // cleanup items

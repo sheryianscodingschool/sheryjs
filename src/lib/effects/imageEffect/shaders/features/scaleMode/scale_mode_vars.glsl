@@ -51,6 +51,43 @@ vec2 applyScaleMode(vec2 uv) {
     else return computeCoverUV(uv);
 }
 
+// Version that accepts custom texture aspect ratio (for next/prev textures)
+vec2 computeCoverUVWithAspect(vec2 uv, float texA) {
+    float meshA = safeMeshAspect();
+    vec2 outUV = uv;
+    if(texA > meshA) {
+        float scale = meshA / texA;
+        outUV.x = (uv.x - 0.5) * scale + 0.5;
+    } else {
+        float scale = texA / meshA;
+        outUV.y = (uv.y - 0.5) * scale + 0.5;
+    }
+    return outUV;
+}
+
+vec2 computeContainUVWithAspect(vec2 uv, float texA) {
+    float meshA = safeMeshAspect();
+    vec2 outUV = uv;
+    if(texA > meshA) {
+        float scale = texA / meshA;
+        outUV.y = (uv.y - 0.5) * scale + 0.5;
+    } else {
+        float scale = meshA / texA;
+        outUV.x = (uv.x - 0.5) * scale + 0.5;
+    }
+    return outUV;
+}
+
+vec2 applyScaleModeWithAspect(vec2 uv, float texA) {
+    float mode = 1.0;
+#ifdef USE_SCALE_MODE_UNIFORM
+    mode = uScaleMode;
+#endif
+    if (abs(mode - 0.0) < 0.5) return uv; // stretch
+    else if (abs(mode - 2.0) < 0.5) return computeContainUVWithAspect(uv, texA);
+    else return computeCoverUVWithAspect(uv, texA);
+}
+
 // Returns true if uv is outside the [0,1] range
 bool isOutsideUV(vec2 uv) {
     return (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0);

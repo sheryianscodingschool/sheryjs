@@ -1,0 +1,1 @@
+void effectModifier(inout vec2 uv, inout vec2 uvNext) {}

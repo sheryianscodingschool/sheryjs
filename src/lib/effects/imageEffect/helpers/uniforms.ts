@@ -6,6 +6,7 @@ import scaleMode from '../features/scaleMode';
 import shapeModifier from '../features/shapeModifier';
 import { ThreeHelper } from '../../../helpers/ThreeHelper';
 import { setDebugElem } from './debugUI';
+import gooey from '../features/gooey';
 
 let initialSelectionAssigned = false;
 const allUniformSets: Uniforms[] = [];
@@ -33,6 +34,12 @@ class UniformsBuilder {
     masker(el, this.uniforms);
     scaleMode(el, this.uniforms);
     shapeModifier(el, this.uniforms);
+    gooey(el, this.uniforms);
+    
+    // Add effect uniform (will be overridden by config if present)
+    Object.assign(this.uniforms, { 
+        __uEffect: { value: 'default' } 
+    });
 
     // Register for selection management
     allUniformSets.push(this.uniforms);
@@ -81,7 +88,12 @@ class UniformsBuilder {
     e.stopPropagation();
     if (this.uniforms.uIsSelected?.value) return; // already selected
     this.clearOthersAndSelect();
-    setDebugElem()
+    const tabs = setDebugElem();
+
+    if (!tabs) return;
+    const el = this.uniforms.__el;
+    tabs[2].controller.ic_.view.element.style.display = !!el && el.tagName.toLowerCase() === 'div' ? 'block' : 'none';
+    if(tabs[2].selected) tabs[1].selected = true; // force refresh of the tab to show correct fields
   };
 
   private clearOthersAndSelect() {

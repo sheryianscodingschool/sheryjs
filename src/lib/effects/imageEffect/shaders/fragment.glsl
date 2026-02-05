@@ -19,6 +19,7 @@ float safeMeshAspect() {
 #ifdef USE_MULTIPLE_TEXTURES
 uniform sampler2D uPrevTexture;
 uniform sampler2D uNextTexture;
+uniform float uNextTexAspect;
 #endif
 
 uniform float uTime;
@@ -28,35 +29,32 @@ uniform float uTime;
 #include <shape_modifier_vars>
 #include <image_masker_vars>
 
-void rippleEffect(inout vec2 uv) {
-    // Example effect: simple mouse ripple
-    vec2 mouseUV = uMouse.xy;
-    float isDown = uMouse.z;
+#ifdef USE_GOOEY
+#include <snoise_3d>
+#include <gooey_effect_vars>
+#endif
 
-    vec2 diff = uv - mouseUV;
-    float dist = length(diff);
-    float ripple = sin(10.0 * dist - uTime * 5.0);
-    float effect = 0.03 * ripple / (1.0 + 10.0 * dist * dist);
-
-    vec2 rippleEffect = normalize(diff) * effect;
-    uv += rippleEffect;
-
-    // uv = mix(uv, uv + rippleEffect, clamp(uIntercept, 0.0, 1.0));
-}
-
+#import <effect>
 
 void main() {
     vec2 uv = vUv;
+    vec2 uvNext = vUv;
+    
     #include <scale_mode_pre>
     #include <image_masker>
 
-    rippleEffect(uv);
+    effectModifier(uv, uvNext);
 
     vec4 color = texture2D(uTexture, uv);
     gl_FragColor = color;
 
     #include <scale_mode>
     #include <shape_modifier>
+    
+    #ifdef USE_GOOEY
+    #include <gooey_effect>
+    #endif
+    
 
     // three.js tone mapping and color space correction
     #include <tonemapping_fragment>

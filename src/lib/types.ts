@@ -72,7 +72,7 @@ export interface MouseHelperOptions {
 }
 
 export interface ImageEffectParams {
-    style?: number;
+    style?: string;
     debug?: boolean;
     scaleMode?: 'stretch' | 'cover' | 'contain' | 0 | 1 | 2;
     // optional shape modifier configuration for image masking

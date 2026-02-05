@@ -14,7 +14,7 @@ let isMobileTabletCache: boolean | null = null;
 export const isMobileOrTablet = (): boolean => {
     if (isMobileTabletCache !== null) return isMobileTabletCache;
 
-    const ua = navigator.userAgent || navigator.vendor || (window ).opera;
+    const ua = navigator.userAgent || navigator.vendor || (window as any).opera;
     const isIPadOS = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
     isMobileTabletCache = /Mobi|Android|iPhone|iPod|Windows Phone|BlackBerry|IEMobile|Opera Mini|Tablet|PlayBook|Silk/i.test(ua) || isIPadOS;
     return isMobileTabletCache;

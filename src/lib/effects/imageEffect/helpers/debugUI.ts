@@ -6,6 +6,7 @@ import { copyToClipboard } from '../../../Utils';
 import { FolderApi, TabPageApi } from 'tweakpane';
 import * as THREE from 'three';
 import gsap from 'gsap';
+import { getAvailableEffects } from './effectRegistry';
 
 
 
@@ -58,6 +59,7 @@ function getElementKeyFromUniforms(uniforms?: Uniforms): string {
 
 export function setDebugElem() {
     if (!isDebugEnabled) return;
+    
     // Update folder visibility immediately based on uIsSelected
     for (const g of registeredGroups) {
         const sel = g.uniforms?.uIsSelected?.value;
@@ -67,6 +69,8 @@ export function setDebugElem() {
             threeInstance.scene.setTracking(debugMesh, g.uniforms.__el as HTMLElement | null);
         }
     }
+
+    return debugTabPages;
 }
 
 function findAncestorGroup(folder: FolderApi): GroupRecord | undefined {
@@ -194,14 +198,21 @@ export function createDebugGroup(container: TabPageApi | FolderApi, title: strin
             el.removeChild(el.children[0]);
         }
     }
+    // Initially hide new groups - setDebugElem will show the selected one
+    if (folder) folder.hidden = true;
     return folder;
 }
 
-function registerGroup(folder: FolderApi) {
+function registerGroup(folder: FolderApi, uniforms?: Uniforms) {
     if (folderToGroupMap.has(folder)) return;
-    const rec: GroupRecord = { folder };
+    const rec: GroupRecord = { folder, uniforms };
     registeredGroups.push(rec);
     folderToGroupMap.set(folder, rec);
+    // Immediately update visibility if uniforms provided
+    if (uniforms) {
+        const sel = uniforms.uIsSelected?.value;
+        folder.hidden = !sel;
+    }
 }
 
 // startVisibilityLoop removed: visibility is updated when `setDebugElem` is called.
@@ -217,13 +228,22 @@ export function createDebug(tabIndex: number, cb: (group: FolderApi) => void) {
     cb(group);
 }
 
+export function getTabs() {
+    if (!isDebugEnabled) return undefined;
+    return debugTabPages;
+}
 // -----------------------------
 // Bindings (addBinding / refresh)
 // -----------------------------
 export function addBinding(folder: FolderApi | undefined, uniforms: Uniforms, uniformRef: { value: any }, opts: BindingOptions) {
     if (!isDebugEnabled || !folder) return;
     const group = folderToGroupMap.get(folder) || findAncestorGroup(folder);
-    if (group && !group.uniforms) group.uniforms = uniforms;
+    if (group && !group.uniforms) {
+        group.uniforms = uniforms;
+        // Update visibility now that uniforms are associated
+        const sel = uniforms.uIsSelected?.value;
+        group.folder.hidden = !sel;
+    }
     const proxy = { v: uniformRef.value };
     const handle = (folder as unknown as BindingHost).addBinding?.(proxy, 'v', opts);
 
@@ -273,6 +293,19 @@ export function applyInitialElementConfig(uniforms: Uniforms, cfg: Record<string
     }
     recordInitialConfig(uniforms, cfg);
     refreshBindingsForUniforms(uniforms);
+}
+
+/**
+ * Build effect options for dropdown
+ */
+export function getEffectOptions(): Record<string, string> {
+    const effects = getAvailableEffects();
+    const options: Record<string, string> = {};
+    effects.forEach(name => {
+        const displayName = name.charAt(0).toUpperCase() + name.slice(1);
+        options[displayName] = name;
+    });
+    return options;
 }
 
 export default debugUI;

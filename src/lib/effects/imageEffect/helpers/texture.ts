@@ -9,6 +9,7 @@ type UniformMap = Record<string, UniformValue<any>> & {
   uPrevTexture?: UniformValue<THREE.Texture | null>;
   uNextTexture?: UniformValue<THREE.Texture | null>;
   uTexAspect?: UniformValue<number>;
+  uNextTexAspect?: UniformValue<number>;
   uMeshAspect?: UniformValue<number>;
 };
 
@@ -131,6 +132,9 @@ export async function loadTextureForElement(
     if (n > 1) {
       uniforms.uPrevTexture = uniforms.uPrevTexture ? { value: prev } : { value: prev };
       uniforms.uNextTexture = uniforms.uNextTexture ? { value: next } : { value: next };
+      // Set aspect ratios for prev/next textures (used by gooey scale mode)
+      if (!uniforms.uNextTexAspect) uniforms.uNextTexAspect = { value: getTextureAspect(next) };
+      else uniforms.uNextTexAspect.value = getTextureAspect(next);
     }
 
     if (uniforms.uTexAspect) uniforms.uTexAspect.value = getTextureAspect(cur);
@@ -149,7 +153,7 @@ export async function loadTextureForElement(
   if (!uniforms.uTexAspect) uniforms.uTexAspect = { value: 1 };
   if (!uniforms.uMeshAspect) uniforms.uMeshAspect = { value: 1 };
 
-  const rect = (element ).getBoundingClientRect ? (element ).getBoundingClientRect() : { width: 1, height: 1 };
+  const rect = (element as Element).getBoundingClientRect();
   const meshAspect = (rect.width && rect.height) ? (rect.width / rect.height) : 1.0;
   uniforms.uMeshAspect.value = meshAspect;
 

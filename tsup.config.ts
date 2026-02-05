@@ -5,6 +5,7 @@ import glslPlugin from 'esbuild-plugin-glsl';
 
 function glslIncludePlugin(): any {
   const featuresRoot = path.resolve(__dirname, 'src', 'lib', 'effects', 'imageEffect', 'shaders', 'features');
+  const helpersRoot = path.resolve(__dirname, 'src', 'lib', 'effects', 'imageEffect', 'shaders', 'helpers');
   return {
     name: 'glsl-include-inliner',
     setup(build: any) {
@@ -29,6 +30,10 @@ function glslIncludePlugin(): any {
               const candidate = path.resolve(featuresRoot, d, inc + '.glsl');
               if (fs.existsSync(candidate)) return fs.readFileSync(candidate, 'utf8');
             }
+
+            // 4. helpers root, try to find file directly
+            const p3 = path.resolve(helpersRoot, inc + '.glsl');
+            if (fs.existsSync(p3)) return fs.readFileSync(p3, 'utf8');
 
             // Not found — leave a comment to help debugging
             return `// MISSING_INCLUDE: ${inc}`;
