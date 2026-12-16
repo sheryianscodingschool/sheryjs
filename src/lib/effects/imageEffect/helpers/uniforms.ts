@@ -1,11 +1,11 @@
-import { THREE } from '../../../..';
+import * as THREE from 'three';
 import { Uniforms } from '../../../types';
 import { MouseHelper, MouseInfo, MouseReactiveItem } from './mouseHelper';
 import masker from '../features/masker';
 import scaleMode from '../features/scaleMode';
 import shapeModifier from '../features/shapeModifier';
 import { ThreeHelper } from '../../../helpers/ThreeHelper';
-import { setDebugElem } from './debugUI';
+import { addBinding, createDebug, setDebugElem } from './debugUI';
 import gooey from '../features/gooey';
 
 let initialSelectionAssigned = false;
@@ -41,6 +41,14 @@ class UniformsBuilder {
         __uEffect: { value: 'default' } 
     });
 
+    createDebug(0, (page) => {
+      addBinding(page, this.uniforms, this.uniforms.uEffectHover, {
+        label: 'Effect On',
+        options: [{ text: 'Always', value: 0 }, { text: 'Mouse Enter', value: 1 }, { text: 'Mouse Leave', value: 2 }],
+      });
+      addBinding(page, this.uniforms, this.uniforms.uTimeSpeed, { label: 'Time Speed', min: 0, max: 5, step: 0.01 });
+    });
+
     // Register for selection management
     allUniformSets.push(this.uniforms);
 
@@ -56,6 +64,8 @@ class UniformsBuilder {
       uIntercept: { value: 0.0 },
       uIsSelected: { value: false },
       uResolution: { value: new THREE.Vector2(innerWidth, innerHeight) },
+      uEffectHover: { value: 0 },
+      uDepth: { value: 1 },
     };
 
     // First created instance becomes selected so there's always one

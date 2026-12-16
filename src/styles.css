@@ -1,7 +1,5 @@
-@import url("https://fonts.googleapis.com/css?family=Roboto+Mono:400,500,700");
-
 :root {
-  --tp-base-font-family: "Roboto";
+  --tp-base-font-family: "Roboto Mono", ui-monospace, monospace;
   --tp-base-background-color: hsla(230, 100%, 99%, 1);
   --tp-base-shadow-color: hsla(0, 0%, 0%, 0.1);
   --tp-button-background-color: hsla(230, 100%, 80%, 1);
@@ -22,14 +20,6 @@
   --tp-label-foreground-color: hsla(230, 100%, 71%, 1);
   --tp-monitor-background-color: hsla(230, 77%, 50%, 0.09);
   --tp-monitor-foreground-color: hsla(230, 64%, 51%, 0.5);
-}
-
-body {
-  background-color: #ffffff;
-}
-
-div {
-  object-fit: cover;
 }
 
 .___hidden {
@@ -224,4 +214,8 @@ div {
 
 .____sheryImageEffectItem {
   user-select: none;
+}
+
+.____fireworkTrail {
+  z-index: 99998;
 }

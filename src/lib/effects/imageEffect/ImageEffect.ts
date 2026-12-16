@@ -1,18 +1,19 @@
 import gsap from "gsap";
-import { ImageEffectParams, Uniforms } from "../../types";
+import * as THREE from 'three';
+
+import { ImageEffectParams, obj, Uniforms } from "../../types";
 import { getAll } from "../../Utils";
 import { ThreeHelper } from "../../helpers/ThreeHelper";
 
-import * as THREE from 'three';
-
 import { loadTextureForElement } from './helpers/texture';
-import { createMesh, createMaterial, getAvailableEffects } from './helpers/mesh';
+import { createMesh, createMaterial, getGeometry } from './helpers/mesh';
 import { createSharedResizeObserver, createMutationObserver } from './helpers/observers';
 import { configureDebug, applyInitialElementConfig } from './helpers/debugUI';
 import { MouseHelper } from './helpers/mouseHelper';
 import { bumpLayoutEpoch } from './helpers/rectCache';
 import { UniformsBuilder } from './helpers/uniforms';
-import { setupInfiniteGooeyHandler } from './features/gooey';
+import { resolveEffectName } from './helpers/effectRegistry';
+import { setupSlideHandler } from './features/gooey';
 import effectSelector from './features/effectSelector';
 
 interface Item {
@@ -26,256 +27,245 @@ interface Item {
     switchTexture?: (dir?: number) => void;
     effect?: string;
     setEffect?: (effect: string) => void;
+    cleanup?: () => void;
 }
 
+const SCALE_MODES: Record<string, number> = { stretch: 0, cover: 1, contain: 2 };
+const HOVER_MODES: Record<string, number> = { always: 0, enter: 1, leave: 2 };
+
 export default class ImageEffect {
+
+    /** Resolves once the preset (if any) is loaded and elements are being observed. */
+    public ready: Promise<void>;
 
     private items: Item[] = [];
     private elToItem = new Map<Element, Item>();
     private sharedResizeObserver: ResizeObserver | null = null;
     private mutationObserver: MutationObserver | null = null;
-    private sharedTextureLoader: THREE.TextureLoader | null = null;
+    private intersectionObserver: IntersectionObserver | null = null;
+    private sharedTextureLoader = new THREE.TextureLoader();
+    private config: obj = {};
+    private destroyed = false;
 
     private maxAnisotropy: number = 1;
-    private keyCounter: number = 0;
-    // helper that computes mouse/intercept state for items
+    private static keyCounter = 0;
     public mouseHelper: MouseHelper;
 
     constructor(private selector: string, private opts: ImageEffectParams, private three: ThreeHelper) {
         three.create();
 
-        // initialize mouse helper
         this.mouseHelper = new MouseHelper(this.three);
-
-        this.sharedTextureLoader = new THREE.TextureLoader();
-
-        // Get max anisotropy
         this.maxAnisotropy = this.three?.renderer?.capabilities?.getMaxAnisotropy?.() || 1;
 
         // Configure debug globally for features (so they don't need to accept debug param each time)
         configureDebug(!!this.opts?.debug, this.three);
 
-        // Start processing elements
-        this.create();
-
-        // Setup mutation observer
         this.mutationObserver = createMutationObserver((el: Element) => {
             bumpLayoutEpoch();
             if (this.elToItem.has(el)) this.removeItem(el);
         });
 
-        // Global layout-affecting events
         window.addEventListener('resize', bumpLayoutEpoch, { passive: true });
         window.addEventListener('scroll', bumpLayoutEpoch, { passive: true, capture: true });
 
+        this.ready = this.loadConfig().then(() => this.create());
     }
 
+    private async loadConfig() {
+        if (this.opts.preset) {
+            try {
+                const res = await fetch(this.opts.preset);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                Object.assign(this.config, await res.json());
+            } catch (err) {
+                console.error(`[Shery] imageEffect: could not load preset "${this.opts.preset}"`, err);
+            }
+        }
+        // inline config wins over the preset
+        if (this.opts.config) Object.assign(this.config, this.opts.config);
+    }
 
-    private async initElement(el: HTMLElement, geometry: THREE.PlaneGeometry) {
+    /** Config block for an element: its own `data-key`, else the `*` block. */
+    private configFor(el: HTMLElement): Record<string, any> | undefined {
+        return this.config[el.dataset?.key || ''] ?? this.config['*'];
+    }
 
-        // Create item and uniforms first; populate textures/switcher inside helper
+    /** Applies the typed options (scaleMode, hover, gooey, shapeModifier) on top of the defaults. */
+    private applyOptions(uniforms: Uniforms) {
+        const o = this.opts;
+        const set = (name: string, value: any) => {
+            if (value !== undefined && uniforms[name]) uniforms[name].value = value;
+        };
+
+        if (o.scaleMode !== undefined) set('uScaleMode', typeof o.scaleMode === 'string' ? SCALE_MODES[o.scaleMode] : o.scaleMode);
+        if (o.hover !== undefined) set('uEffectHover', HOVER_MODES[o.hover] ?? 0);
+        if (o.gooey !== undefined) set('uGooeyEffect', o.gooey);
+
+        const s = o.shapeModifier;
+        if (s) {
+            set('uShapeRadius', s.shapeRadius);
+            set('uShapeEdgeSoftness', s.shapeEdgeSoftness);
+            set('uIgnoreShapeAspect', s.ignoreShapeAspect);
+            set('uSquareShape', s.squareShape);
+            if (s.shapePosition) uniforms.uShapePosition?.value.set(...s.shapePosition);
+            if (s.shapeScale) uniforms.uShapeScale?.value.set(...s.shapeScale);
+        }
+    }
+
+    private async initElement(el: HTMLElement) {
+        if (this.destroyed || this.elToItem.has(el)) return;
+
         const uniforms: Uniforms = {};
         const uniformsBuilder = new UniformsBuilder(el, this.mouseHelper);
-
-        const currentEffect = this.opts?.style || 'default';
-        const item: Item = { 
-            el, 
-            uniforms, 
-            uniformsBuilder, 
-            material: {} as THREE.ShaderMaterial,
-            effect: currentEffect,
-        };
+        const item: Item = { el, uniforms, uniformsBuilder, material: {} as THREE.ShaderMaterial };
 
         const textures = await loadTextureForElement(
             el,
             this.sharedTextureLoader,
             this.maxAnisotropy,
             this.three,
-            {
-                uniforms,
-                targetItem: item
-            }
+            { uniforms, targetItem: item }
         );
 
-        if (!textures || !textures.length) return;
-
-        // Store textures on item for effect switching
+        if (this.destroyed || !textures || !textures.length) {
+            uniformsBuilder.dispose();
+            return;
+        }
         item.textures = textures;
 
-        // create uniforms and material 
         Object.assign(uniforms, uniformsBuilder.getUniforms());
-        
-        // Set initial effect from style option if provided
-        if (this.opts?.style && uniforms.__uEffect) {
-            uniforms.__uEffect.value = this.opts.style;
-        }
+        this.applyOptions(uniforms);
 
-        // Apply initial config (if present) — concise, type-safe
-        this.opts?.config && applyInitialElementConfig(uniforms, this.opts.config[el.dataset?.key || '']);
+        // The element's config may pick its own effect; it decides which uniforms exist
+        const cfg = this.configFor(el);
+        const effect = resolveEffectName(cfg?.__uEffect?.value ?? this.opts.style);
+        uniforms.__uEffect.value = effect;
+        item.effect = effect;
 
-        // Add effect selector to debug UI BEFORE creating mesh so uniforms are set up
-        effectSelector(uniforms, currentEffect, (newEffect) => {
-            item.setEffect?.(newEffect);
-        });
+        // Adds the effect's uniforms and its debug controls
+        effectSelector(uniforms, effect, (next) => item.setEffect?.(next));
 
-        // Check if config changed the effect and use that value
-        const finalEffect = uniforms.__uEffect?.value || currentEffect;
-        const mesh = createMesh(geometry, textures, uniforms, finalEffect);
+        // All uniforms exist now, so every config value can land
+        cfg && applyInitialElementConfig(uniforms, cfg);
 
+        const mesh = createMesh(textures, uniforms, effect);
         this.three.scene.add(mesh, el);
-
-        // Update item with mesh and material reference
         item.mesh = mesh;
         item.material = mesh.material as THREE.ShaderMaterial;
-        item.effect = finalEffect;
 
-        // Create setEffect function for runtime effect switching
-        item.setEffect = (newEffect: string) => {
-            if (item.effect === newEffect) return;
-            
-            // Dispose old material
+        item.setEffect = (next: string) => {
+            if (item.effect === next || !item.mesh) return;
             item.material?.dispose?.();
-            
-            // Create new material with new effect
-            const newMaterial = createMaterial({
-                textures: item.textures || [],
-                uniforms: item.uniforms,
-                effect: newEffect,
-            });
-            
-            // Update mesh with new material
-            if (item.mesh) {
-                item.mesh.material = newMaterial;
-            }
-            
-            // Update item references
-            item.material = newMaterial;
-            item.effect = newEffect;
-            newMaterial.opacity = 1;
-            newMaterial.needsUpdate = true;
+            const material = createMaterial({ textures: item.textures || [], uniforms: item.uniforms, effect: next });
+            material.opacity = 1;
+            item.mesh.material = material;
+            item.mesh.geometry = getGeometry(next);
+            item.material = material;
+            item.effect = next;
         };
 
-        // Setup infinite gooey click handler now that textures are loaded
-        setupInfiniteGooeyHandler(el, uniforms, item);
+        const offSlides = setupSlideHandler(el, uniforms, item, this.opts.slideTrigger ?? 'click');
+        item.cleanup = () => {
+            offSlides();
+            uniformsBuilder.dispose();
+        };
 
-        // Wire resize observer lazily
         if (!this.sharedResizeObserver) {
             this.sharedResizeObserver = createSharedResizeObserver((target: Element, w: number, h: number) => {
                 const it = this.elToItem.get(target);
                 if (!it) return;
-                const newMeshAspect = (w && h) ? (w / h) : 1.0;
+                const aspect = (w && h) ? (w / h) : 1.0;
                 const u = it.uniforms.uMeshAspect;
-                if (u && typeof u.value === 'number' && Math.abs(u.value - newMeshAspect) > 1e-6) u.value = newMeshAspect;
+                if (u && typeof u.value === 'number' && Math.abs(u.value - aspect) > 1e-6) u.value = aspect;
             });
         }
-
-        if (this.sharedResizeObserver) {
-            this.sharedResizeObserver.observe(el as Element);
-            this.elToItem.set(el, item);
-        }
-
+        this.sharedResizeObserver?.observe(el);
+        this.elToItem.set(el, item);
         this.items.push(item);
 
-        // Hide original element only after textures are ready and mesh is created
+        try {
+            this.opts.setUniforms?.(uniforms, el);
+        } catch (err) {
+            console.error('[Shery] imageEffect: setUniforms callback threw', err);
+        }
+
+        // Hide the original element only once the mesh can take its place
         mesh.material.opacity = 1;
         gsap.set(el, { opacity: 0 });
     }
 
+    private safeInit(el: HTMLElement) {
+        this.initElement(el).catch((err) => {
+            console.error('[Shery] imageEffect: could not set up element', el, err);
+        });
+    }
 
-    async create() {
-        const elements: NodeListOf<Element> = getAll(this.selector);
+    private create() {
+        if (this.destroyed) return;
+        const elements = [...getAll<HTMLElement>(this.selector)];
 
-        [...elements].forEach((el: Element) => {
-            const h = el as HTMLElement;
+        elements.forEach((h) => {
             h.classList.add('____sheryImageEffectItem');
             h.draggable = false;
-            if (!h.dataset.key) h.dataset.key = `SJS-IEK-${++this.keyCounter}`;
+            if (!h.dataset.key) h.dataset.key = `SJS-IEK-${++ImageEffect.keyCounter}`;
         });
 
-        const geometry = new THREE.PlaneGeometry(1, 1, 16, 16);
-
-        // If IntersectionObserver is supported, lazily init when element is visible.
+        // Lazily init when an element first comes near the viewport
         if (typeof IntersectionObserver !== 'undefined') {
-            const observer = new IntersectionObserver((entries) => {
+            this.intersectionObserver = new IntersectionObserver((entries, observer) => {
                 entries.forEach(entry => {
-                    if (entry.isIntersecting) {
-                        observer.unobserve(entry.target);
-                        this.initElement(entry.target as HTMLElement, geometry);
-                    }
+                    if (!entry.isIntersecting) return;
+                    observer.unobserve(entry.target);
+                    this.safeInit(entry.target as HTMLElement);
                 });
-            }, { root: null, threshold: 0.01 });
-
-            [...elements].forEach(el => observer.observe(el));
+            }, { root: null, rootMargin: '200px', threshold: 0.01 });
+            elements.forEach(el => this.intersectionObserver!.observe(el));
         } else {
-            // Fallback: init all immediately
-            await Promise.all([...elements].map(el => this.initElement(el as HTMLElement, geometry)));
+            elements.forEach(el => this.safeInit(el));
         }
-
     }
 
     public resize = (): void => {
         this.items.forEach((it) => {
-            if (it.material && it.uniforms.uResolution) {
-                it.uniforms.uResolution.value.x = innerWidth;
-                it.uniforms.uResolution.value.y = innerHeight;
-            }
+            if (it.uniforms.uResolution) it.uniforms.uResolution.value.set(innerWidth, innerHeight);
         });
     };
 
     public update = (dt?: number): void => {
-        // Default to a reasonable fallback if dt isn't provided (assume ~60fps)
         const delta = typeof dt === 'number' && isFinite(dt) ? dt : (1 / 60);
-
-        this.items.forEach((it) => {
-            it.uniformsBuilder.update(delta);
-        });
-
-        // Mouse helper now used on-demand inside UniformsBuilder; no per-frame batch update needed.
+        this.items.forEach((it) => it.uniformsBuilder.update(delta));
     };
 
-
-    // Remove a single element's item, unobserve and free resources
+    /** Removes one element's mesh and frees its GPU resources. */
     public removeItem(el: Element) {
         const it = this.elToItem.get(el);
         if (!it) return;
 
-        // unobserve element
-        if (this.sharedResizeObserver) this.sharedResizeObserver.unobserve(el);
-
-        // remove mesh from scene
+        this.sharedResizeObserver?.unobserve(el);
         if (it.mesh) this.three.scene.remove(it.mesh);
+        it.cleanup?.();
 
-        // Selection manager removed – no unregister necessary.
-
-        // dispose material and textures
         try {
-            if (it.material) {
-                it.material.dispose && it.material.dispose();
-            }
-            if (it.textures && it.textures.length) {
-                for (const t of it.textures) {
-                    t && t.dispose && t.dispose();
-                }
-            }
+            it.material?.dispose?.();
+            it.textures?.forEach((t) => t?.dispose?.());
         } catch (_) { }
 
-        // remove from collections
+        gsap.set(el, { opacity: 1 });
+        (el as HTMLElement).classList?.remove('____sheryImageEffectItem');
+
         this.elToItem.delete(el);
         const idx = this.items.indexOf(it);
         if (idx >= 0) this.items.splice(idx, 1);
     }
 
-    // Destroy the ImageEffect instance: disconnect observers and cleanup all items
+    /** Disconnects observers and removes every element's mesh. */
     public destroy() {
-        // Remove global listeners
+        this.destroyed = true;
         window.removeEventListener('resize', bumpLayoutEpoch);
         window.removeEventListener('scroll', bumpLayoutEpoch, true);
-        if (this.sharedResizeObserver) this.sharedResizeObserver.disconnect();
-        if (this.mutationObserver) this.mutationObserver.disconnect();
-        // cleanup items
-        for (const it of [...this.items]) {
-            if (it.el) this.removeItem(it.el);
-        }
+        this.sharedResizeObserver?.disconnect();
+        this.mutationObserver?.disconnect();
+        this.intersectionObserver?.disconnect();
+        for (const it of [...this.items]) this.removeItem(it.el);
     }
-
 }

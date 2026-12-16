@@ -2,65 +2,66 @@ import gsap from "gsap";
 import { getAll } from "../Utils";
 import { MakeMagnetParams, MouseState } from "../types";
 
+interface MagnetItem {
+    el: HTMLElement;
+    toX: (v: number) => void;
+    toY: (v: number) => void;
+    hovered: boolean;
+}
+
 export default class MakeMagnet {
-    private elements: HTMLElement[];
-    private mouse: MouseState;
-    private followerEl: HTMLElement | null;
-    private scaleMouse: number;
-    private duration: number;
-    private ease: string;
+    private items: MagnetItem[];
     private strength: number;
 
-    constructor(
-        selector: string = "img",
-        opts: MakeMagnetParams = {},
-        mouse: MouseState,
-        followerEl: HTMLElement | null
-    ) {
-        this.elements = [...getAll(selector)] as HTMLElement[];
-        this.mouse = mouse;
-        this.followerEl = followerEl;
-        this.scaleMouse = opts.scaleMouse ?? 4;
-        this.duration = opts.duration ?? 1;
-        this.ease = opts.ease ?? "expo.out";
+    constructor(selector: string = "img", opts: MakeMagnetParams = {}, private mouse: MouseState) {
+        const duration = opts.duration ?? 1;
+        const ease = opts.ease ?? "expo.out";
         this.strength = opts.strength ?? 2;
+
+        this.items = ([...getAll(selector)] as HTMLElement[]).map((el) => {
+            // The follower reads these attributes, so magnets work whether or
+            // not the follower has finished loading.
+            if (opts.scaleMouse !== undefined) {
+                el.setAttribute("enlarged-follower", "true");
+                el.setAttribute("enlarge-scale", `${opts.scaleMouse}`);
+            }
+            return {
+                el,
+                toX: gsap.quickTo(el, "x", { duration, ease }),
+                toY: gsap.quickTo(el, "y", { duration, ease }),
+                hovered: false,
+            };
+        });
     }
 
-    public update = (dt?: number) => {
-    const { x, y } = this.mouse.pointer;
-    const target = this.mouse.elem;
+    public update = () => {
+        const { x, y } = this.mouse.pointer;
+        const target = this.mouse.elem;
 
-        for (const el of this.elements) {
-            const isHovered = target === el;
-
-            this.followerEl &&
-                gsap.to(this.followerEl, {
-                    scale: isHovered ? this.scaleMouse : 1,
-                    ease: "power2",
-                    duration: 0.5,
-                });
-
-            if (isHovered) {
-                const rect = el.getBoundingClientRect();
+        for (const it of this.items) {
+            const hovered = target instanceof Node && it.el.contains(target);
+            if (hovered) {
+                const rect = it.el.getBoundingClientRect();
                 const distance = this.strength * 10;
-
-                const dx = gsap.utils.mapRange(0, rect.width, -distance, distance, x - rect.left);
-                const dy = gsap.utils.mapRange(0, rect.height, -distance, distance, y - rect.top);
-
-                gsap.to(el, {
-                    x: dx,
-                    y: dy,
-                    duration: this.duration,
-                    ease: this.ease,
-                });
-            } else {
-                gsap.to(el, {
-                    x: 0,
-                    y: 0,
-                    duration: this.duration,
-                    ease: this.ease,
-                });
+                // offset by the current translation so the hit area stays put
+                const cx = x - rect.left + (gsap.getProperty(it.el, "x") as number);
+                const cy = y - rect.top + (gsap.getProperty(it.el, "y") as number);
+                it.toX(gsap.utils.mapRange(0, rect.width, -distance, distance, cx));
+                it.toY(gsap.utils.mapRange(0, rect.height, -distance, distance, cy));
+            } else if (it.hovered) {
+                it.toX(0);
+                it.toY(0);
             }
+            it.hovered = hovered;
         }
     };
+
+    public destroy(): void {
+        for (const it of this.items) {
+            gsap.killTweensOf(it.el);
+            gsap.set(it.el, { x: 0, y: 0 });
+            ["enlarged-follower", "enlarge-scale"].forEach((a) => it.el.removeAttribute(a));
+        }
+        this.items = [];
+    }
 }

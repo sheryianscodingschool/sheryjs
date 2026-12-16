@@ -5,6 +5,7 @@ import { TextAnimateParams } from "../types";
 export default class TextAnimator {
     private elements: Element[];
     private options: Required<TextAnimateParams>;
+    private originals = new Map<Element, string>();
 
     constructor(selector: string, opts: TextAnimateParams = {}) {
         this.options = {
@@ -23,6 +24,7 @@ export default class TextAnimator {
     private prepare() {
         this.elements.forEach((elem) => {
             if (!elem.textContent) return;
+            this.originals.set(elem, elem.innerHTML);
             elem.textContent = elem.textContent.trim().replace(/ /g, " "); // Unicode space
             addClass(elem, "sheryelem");
 
@@ -78,5 +80,15 @@ export default class TextAnimator {
             default:
                 console.warn("SheryJS: No such style available for textAnimate()");
         }
+    }
+
+    public destroy() {
+        this.elements.forEach((elem) => {
+            gsap.killTweensOf(elem.childNodes);
+            const html = this.originals.get(elem);
+            if (html !== undefined) elem.innerHTML = html;
+            elem.classList.remove("sheryelem");
+        });
+        this.originals.clear();
     }
 }

@@ -13,6 +13,7 @@ export default class HoverWithMediaCircle {
     private setTop: Function;
     private setScale: Function;
     private mouse: MouseState;
+    private cleanups: Array<() => void> = [];
 
     constructor(
         selector: string,
@@ -61,10 +62,17 @@ export default class HoverWithMediaCircle {
         const sources = opts.images ?? opts.videos!;
         this.targets.forEach((el, idx) => {
             const src = sources[idx % sources.length];
+            const enter = () => this.onEnter(src);
             el.setAttribute("hoverMediaFollower", 'true');
-            el.addEventListener("pointerenter", () => this.onEnter(src));
+            el.addEventListener("pointerenter", enter);
             el.addEventListener("pointerleave", this.onLeave);
             addClass(el, "____removeChildPointerEvents");
+            this.cleanups.push(() => {
+                el.removeEventListener("pointerenter", enter);
+                el.removeEventListener("pointerleave", this.onLeave);
+                el.removeAttribute("hoverMediaFollower");
+                el.classList.remove("____removeChildPointerEvents");
+            });
         });
 
         this.update = (dt?: number) => {
@@ -74,9 +82,16 @@ export default class HoverWithMediaCircle {
     }
 
     private onEnter = (src: string) => {
-        this.mediaElem.src = src;
+        if (this.mediaElem.getAttribute("src") !== src) this.mediaElem.src = src;
         this.setScale(1);
     };
 
     private onLeave = () => this.setScale(0);
+
+    public destroy() {
+        this.cleanups.forEach((fn) => fn());
+        this.cleanups = [];
+        gsap.killTweensOf(this.mediaContainer);
+        this.mediaContainer.remove();
+    }
 }

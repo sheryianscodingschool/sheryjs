@@ -21,7 +21,8 @@ export function createMutationObserver(onRemoved: (el: Element) => void) {
     const mo = new MutationObserver((mutations) => {
       for (const m of mutations) {
         m.removedNodes.forEach((node) => {
-          if (!(node instanceof Element)) return;
+          // Moved rather than removed (e.g. wrapped by imageMasker): keep it
+          if (!(node instanceof Element) || node.isConnected) return;
           onRemoved(node as Element);
           node.querySelectorAll && node.querySelectorAll('*').forEach((desc: Element) => onRemoved(desc));
         });

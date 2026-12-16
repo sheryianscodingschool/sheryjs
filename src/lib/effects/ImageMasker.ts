@@ -1,52 +1,50 @@
 import { ImageMaskerParams, MouseState } from "../types";
-import { createElem, getAll, hasClass } from "../Utils";
+import { createElem, getAll, hasClass, toCssEase } from "../Utils";
 import gsap from "gsap";
 
-export const resizeItems: Array<(dt?: number) => void> = [];
-export const updateItems: Array<(dt?: number) => void> = [];
-
-
-export interface MouseFollower {
-    bigCircle: (element: HTMLElement) => void;
+interface MaskedItem {
+    elem: HTMLElement;
+    mask: HTMLElement;
+    parent: HTMLElement;
+    next: Node | null;
+    circle?: HTMLElement;
+    updateSize?: () => void;
+    updatePos?: () => void;
 }
 
 export default class ImageMasker {
-    private opts: ImageMaskerParams;
-    private mouse: MouseState;
-    private follower: MouseFollower;
-
-    private resizeCallbacks: Array<(dt?: number) => void> = [];
-    private updateCallbacks: Array<(dt?: number) => void> = [];
+    private items: MaskedItem[] = [];
 
     constructor(
         selector: string,
-        opts: ImageMaskerParams = {},
-        mouse: MouseState,
-        follower: MouseFollower
+        private opts: ImageMaskerParams = {},
+        private mouse: MouseState,
     ) {
-        this.opts = opts;
-        this.mouse = mouse;
-        this.follower = follower;
-
         getAll(selector).forEach((el) => this.process(el as HTMLElement));
     }
 
     private process(elem: HTMLElement): void {
-        if (hasClass(elem, "____mousefollowerIMG")) return;
+        if (hasClass(elem, "____mousefollowerIMG") || !elem.parentElement) return;
 
-        const parent = elem.parentElement!;
-        const mask = createElem("____sheryMask", parent) as HTMLElement;
+        const parent = elem.parentElement;
+        const next = elem.nextSibling;
+        const mask = document.createElement("div");
+        mask.className = "____sheryMask";
+        parent.insertBefore(mask, elem);
         gsap.set(mask, {
-            "--scale": this.opts.scale ?? "1.1",
-            "--ease": this.opts.ease ?? "cubic-bezier(0.19, 1, 0.22, 1)",
-            "--duration": (this.opts.duration ?? "0.6") + "s",
+            "--scale": this.opts.scale ?? 1.1,
+            "--ease": toCssEase(this.opts.ease),
+            "--duration": `${this.opts.duration ?? 0.6}s`,
         });
-
         mask.appendChild(elem);
-        
+
+        const item: MaskedItem = { elem, mask, parent, next };
+
         if (this.opts.mouseFollower) {
-            this.follower.bigCircle(elem);
+            // Hides the global follower over this element (no follower instance needed)
+            elem.setAttribute("mask-follower", "true");
             const circle = createElem("____followerCircle", mask, "div") as HTMLDivElement;
+            circle.textContent = this.opts.text ?? "View More";
             let rect = elem.getBoundingClientRect();
 
             const setLeft = gsap.quickSetter(circle, "--left", "px");
@@ -54,35 +52,41 @@ export default class ImageMasker {
             const setWidth = gsap.quickSetter(circle, "width", "px");
             const setHeight = gsap.quickSetter(circle, "height", "px");
 
-            const updateSize = (): void => {
+            item.circle = circle;
+            item.updateSize = () => {
                 rect = elem.getBoundingClientRect();
                 const size = gsap.utils.clamp(50, 70, rect.width * 0.3);
                 setWidth(size);
                 setHeight(size);
-                circle.textContent = this.opts.text ?? "View More";
             };
-
-            const updatePos = (): void => {
+            item.updatePos = () => {
                 const { x, y } = this.mouse.pointer;
-                const dx = x - rect.left;
-                const dy = y - rect.top;
-                setLeft(dx);
-                setTop(dy);
+                rect = elem.getBoundingClientRect();
+                setLeft(x - rect.left);
+                setTop(y - rect.top);
             };
-
-            this.resizeCallbacks.push(updateSize);
-            this.updateCallbacks.push(updatePos);
-
-            updateSize();
-            updatePos();
+            item.updateSize();
+            item.updatePos();
         }
+
+        this.items.push(item);
     }
 
-    public resize = (dt?: number): void => {
-        this.resizeCallbacks.forEach(fn => fn(dt));
+    public resize = (): void => {
+        this.items.forEach((it) => it.updateSize?.());
     };
 
-    public update = (dt?: number): void => {
-        this.updateCallbacks.forEach(fn => fn(dt));
+    public update = (): void => {
+        this.items.forEach((it) => it.updatePos?.());
     };
+
+    /** Puts every element back where it was and removes the masks. */
+    public destroy(): void {
+        for (const it of this.items) {
+            it.elem.removeAttribute("mask-follower");
+            it.parent.insertBefore(it.elem, it.next && it.next.parentNode === it.parent ? it.next : it.mask);
+            it.mask.remove();
+        }
+        this.items = [];
+    }
 }

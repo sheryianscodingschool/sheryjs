@@ -1,3 +1,5 @@
+#ifndef SHERY_SNOISE_3D
+#define SHERY_SNOISE_3D
 vec3 mod289(vec3 x) {
     return x - floor(x * (1. / 289.)) * 289.;
 }
@@ -56,3 +58,5 @@ float snoise(vec3 v) {
     m = m * m;
     return 42. * dot(m * m, vec4(dot(p0, x0), dot(p1, x1), dot(p2, x2), dot(p3, x3)));
 }
+
+#endif

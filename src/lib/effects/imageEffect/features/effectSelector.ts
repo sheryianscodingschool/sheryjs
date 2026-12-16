@@ -52,6 +52,10 @@ function buildEffectControls(folder: FolderApi, uniforms: Uniforms, controls: Ef
             case 'select':
                 opts.options = ctrl.options || {};
                 break;
+            case 'color':
+                opts.color = { type: 'float' };
+                opts.picker = 'inline';
+                break;
             case 'checkbox':
                 // No extra opts needed
                 break;

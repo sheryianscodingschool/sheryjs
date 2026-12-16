@@ -53,30 +53,47 @@ function glslIncludePlugin(): any {
   };
 }
 
-export default defineConfig({
-  entry: ['src/index.ts'],
-  format: ['cjs', 'esm'],
-  dts: true,
-  treeshake: 'smallest',
+const shared = {
+  treeshake: 'smallest' as const,
   minify: true,
   sourcemap: false,
-  globalName: 'Shery',
-  clean: true,
   injectStyle: true,
-  splitting: true,
   target: 'es2020',
   define: { 'process.env.NODE_ENV': '"production"' },
-  external: [
-    'gsap',
-    'three',
-    'tweakpane',
-    '@0b5vr/tweakpane-plugin-rotation',
-    '@kitschpatrol/tweakpane-image-plugin',
-    '@tweakpane/plugin-essentials',
-  ],
-  loader: { '.glsl': 'text', },
-  esbuildPlugins: [
-    glslIncludePlugin() ,
-    glslPlugin({ minify: true, }) ,
-  ],
-});
+  loader: { '.glsl': 'text' as const },
+  esbuildPlugins: [glslIncludePlugin(), glslPlugin({ minify: true })],
+};
+
+export default defineConfig([
+  // npm package: ESM + CJS with lazy chunks, dependencies left to the bundler
+  {
+    ...shared,
+    entry: ['src/index.ts'],
+    format: ['cjs', 'esm'],
+    dts: true,
+    clean: true,
+    splitting: true,
+    external: [
+      'gsap',
+      'three',
+      'tweakpane',
+      'scene-bridge-3d',
+      '@0b5vr/tweakpane-plugin-rotation',
+      '@kitschpatrol/tweakpane-image-plugin',
+      '@tweakpane/plugin-essentials',
+    ],
+  },
+  // CDN build: one self-contained file exposing the global `Shery`
+  {
+    ...shared,
+    entry: { Shery: 'src/index.ts' },
+    format: ['iife'],
+    globalName: 'Shery',
+    // rollup's 'smallest' treeshake drops side effects some bundled deps rely on
+    treeshake: true,
+    splitting: false,
+    clean: false,
+    noExternal: [/.*/],
+    outExtension: () => ({ js: '.js' }),
+  },
+]);
