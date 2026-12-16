@@ -8,7 +8,7 @@ import { ThreeHelper } from "../../helpers/ThreeHelper";
 import { loadTextureForElement } from './helpers/texture';
 import { createMesh, createMaterial, getGeometry } from './helpers/mesh';
 import { createSharedResizeObserver, createMutationObserver } from './helpers/observers';
-import { configureDebug, applyInitialElementConfig } from './helpers/debugUI';
+import { configureDebug, applyInitialElementConfig, setDebugElem } from './helpers/debugUI';
 import { MouseHelper } from './helpers/mouseHelper';
 import { bumpLayoutEpoch } from './helpers/rectCache';
 import { UniformsBuilder } from './helpers/uniforms';
@@ -153,6 +153,7 @@ export default class ImageEffect {
         this.three.scene.add(mesh, el, { autoHide: true });
         item.mesh = mesh;
         uniformsBuilder.attachMesh(mesh);
+        if (this.opts.debug) setDebugElem();
         item.material = mesh.material as THREE.ShaderMaterial;
 
         item.setEffect = (next: string) => {

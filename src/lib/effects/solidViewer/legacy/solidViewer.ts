@@ -327,24 +327,27 @@ export async function solidViewer(selector = "solid-view", opts: SolidViewerPara
 
   await setEnv();
 
-  async function loadModels(sources: string[]) {
+  async function loadModels(sources: (string | ArrayBuffer)[]) {
     const loader = new GLTFLoader();
     const draco = new DRACOLoader();
     draco.setDecoderConfig({ type: "js" });
     draco.setDecoderPath(opts?.dracoDecoderPath ?? "https://www.gstatic.com/draco/v1/decoders/");
     loader.setDRACOLoader(draco);
-    const loadPromises = sources.map((source) => {
-      return loader.loadAsync(source);
-    });
+    // An ArrayBuffer (a .glb read by the page) is parsed in place, with no request
+    const loadPromises = sources.map((source) =>
+      typeof source === "string" ? loader.loadAsync(source) : loader.parseAsync(source, "")
+    );
     const results = await Promise.all(loadPromises);
     return results.map((gltf, i) => {
-      (gltf as any).name = `${i < 10 ? "0" + i : i} - (${nameFromUrl(sources[i])})`;
+      const src = sources[i];
+      const label = typeof src === "string" ? nameFromUrl(src) : elements[i]?.id || `model-${i}`;
+      (gltf as any).name = `${i < 10 ? "0" + i : i} - (${label})`;
       return gltf;
     });
   }
 
   const models = await loadModels(
-    elements.map((elem) => elem.getAttribute("data-source") || "")
+    elements.map((elem, i) => opts?.models?.[i] ?? elem.getAttribute("data-source") ?? "")
   );
 
   models.forEach((model, i) => initModel(model, i));

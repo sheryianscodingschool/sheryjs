@@ -72,7 +72,7 @@
   </nav>
   <div class="sp"></div>
   <span class="chip" id="build">build …</span>
-  <button id="debugBtn" title="Reload with the tweakpane debug panel">Debug panel</button>
+  <button id="debugBtn" title="Show the tweakpane debug panel. Click any image to edit it.">Debug panel</button>
 </header>
 
 <section class="hero" id="top">
@@ -171,12 +171,12 @@
 </section>
 
 <solid-group id="planets">
-  <solid-view id="planet" data-source="assets/sphere.gltf.json"></solid-view>
+  <solid-view id="planet"></solid-view>
 </solid-group>
-<textures><img id="planetMap" src="assets/planet.jpg" alt=""></textures>
+<textures><img id="planetMap" src="assets/earth.jpg" alt=""></textures>
 <button id="closeViewer">Close 3D viewer</button>
 
-<footer>Shery.js 2 demo. Debug mode: add <code>#debug</code> to the address. <span id="stamp"></span></footer>
+<footer>Shery.js 2 demo. Debug panel: press Debug panel in the top bar (or add <code>#debug</code> to the address), then click any image to edit its effect. <span id="stamp"></span></footer>
 <div class="err" id="err"></div>
 
 <script src="Shery.js"></script>
@@ -192,17 +192,24 @@
   const _r = report; window.__report = _r;
 
   if (!window.Shery) { report('Shery.js did not load'); return; }
-  const debug = location.hash === '#debug';
+  let debug = location.hash === '#debug';
   const dbgBtn = document.getElementById('debugBtn');
   dbgBtn.classList.toggle('on', debug);
-  dbgBtn.onclick = () => { location.hash = debug ? '' : 'debug'; location.reload(); };
+  dbgBtn.onclick = () => {
+    if (debug) { location.hash = ''; location.reload(); return; }
+    // Turn the panel on in place: rebuild the image effects with debug on
+    debug = true; dbgBtn.classList.add('on'); dbgBtn.textContent = 'Debug on (click an image)';
+    hero.destroy(); hero = makeHero();
+    buildGallery(currentHover);
+  };
 
   fetch('build.json').then(r => r.json()).then(b => {
     document.getElementById('build').textContent = 'build ' + b.commit + ' · ' + b.time;
   }).catch(() => {});
 
   // Hero slider: several images in one element become a gooey slider
-  Shery.imageEffect('#hero', { style: 'default', gooey: true, slideTrigger: 'both', debug });
+  const makeHero = () => Shery.imageEffect('#hero', { style: 'default', gooey: true, slideTrigger: 'both', debug });
+  let hero = makeHero();
 
   // Effect gallery
   const effects = [
@@ -213,13 +220,15 @@
   effects.forEach(([name, tag], i) => {
     const c = document.createElement('div');
     c.className = 'card';
-    c.innerHTML = `<figure><img class="fx-${name}" src="assets/img${(i % 6) + 1}.jpg" alt="${name} effect"><figcaption>${name}<span>${tag}</span></figcaption></figure>`;
+    c.innerHTML = `<figure><img class="fx-${name}" src="assets/img${i + 1}.jpg" alt="${name} effect"><figcaption>${name}<span>${tag}</span></figcaption></figure>`;
     grid.appendChild(c);
   });
   let gallery = [];
+  let currentHover = 'always';
   const buildGallery = (hover) => {
+    currentHover = hover;
     gallery.forEach(h => h.destroy());
-    gallery = effects.map(([name]) => Shery.imageEffect('.fx-' + name, { style: name, hover, debug: debug && name === 'liquid' }));
+    gallery = effects.map(([name]) => Shery.imageEffect('.fx-' + name, { style: name, hover, debug }));
   };
   buildGallery('always');
   document.querySelectorAll('[data-hover]').forEach(b => b.onclick = () => {
@@ -276,7 +285,11 @@
     if (viewer) return;
     vBtn.textContent = 'Loading…';
     document.body.classList.add('viewer-open');
+    // The .glb is read by the page and handed over as bytes (works where model URLs can't be fetched)
+    const b64 = await (await fetch('assets/sphere.glb.b64.txt')).text();
+    const glb = Uint8Array.from(atob(b64.trim()), c => c.charCodeAt(0)).buffer;
     viewer = Shery.solidViewer('#planets', {
+      models: [glb],
       orbitControl: true, debug, dracoDecoderPath: 'assets/draco/',
       config: {
         scene_texture: '', ambientLight: '#ffffff', ambientIntensity: 3,

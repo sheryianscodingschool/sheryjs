@@ -98,6 +98,11 @@ export interface SolidViewerParams {
     orbitControl?: boolean;
     postprocessing?: boolean;
     config?: obj;
+    /**
+     * Models to load, one per `<solid-view>` in order, instead of their `data-source`
+     * attributes. A string is a URL; an ArrayBuffer is a .glb file's bytes.
+     */
+    models?: (string | ArrayBuffer)[];
     /** Folder with draco_decoder.js, for Draco-compressed models. Defaults to Google's CDN. */
     dracoDecoderPath?: string;
     /** Called once models are loaded with the viewer's scene, camera, renderer and models. */

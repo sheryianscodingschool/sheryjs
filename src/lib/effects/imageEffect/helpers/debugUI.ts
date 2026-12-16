@@ -59,7 +59,13 @@ function getElementKeyFromUniforms(uniforms?: Uniforms): string {
 
 export function setDebugElem() {
     if (!isDebugEnabled) return;
-    
+
+    // Show the first image's controls until the user clicks another image
+    if (!registeredGroups.some((g) => g.uniforms?.uIsSelected?.value)) {
+        const first = registeredGroups.find((g) => g.uniforms?.uIsSelected);
+        if (first) first.uniforms!.uIsSelected.value = true;
+    }
+
     // Update folder visibility immediately based on uIsSelected
     for (const g of registeredGroups) {
         const sel = g.uniforms?.uIsSelected?.value;
@@ -132,9 +138,12 @@ export function recordInitialConfig(uniforms: Uniforms, cfg: Record<string, any>
 // Public API - enable / UI lifecycle
 // -----------------------------
 export function configureDebug(enable: boolean, three?: ThreeHelper) {
-    isDebugEnabled = enable;
-    threeInstance = three || null;
-    if (enable && three) {
+    // The panel is shared by every imageEffect on the page. Once one call asks for it,
+    // later calls without debug must not switch it off again.
+    if (!enable) return;
+    isDebugEnabled = true;
+    threeInstance = three || threeInstance;
+    if (three && !debugMesh) {
         // Create debug mesh and material
         const debugGeometry = new THREE.PlaneGeometry(1, 1);
         const debugMaterial = new THREE.MeshBasicMaterial({
@@ -166,7 +175,7 @@ export function configureDebug(enable: boolean, three?: ThreeHelper) {
 export function debugUI() {
     if (!isDebugEnabled) return undefined;
     if (debugPane) return debugPane;
-    debugPane = new DebugHelper({ title: 'ImageEffect Debug', width: 340 });
+    debugPane = new DebugHelper({ title: 'ImageEffect Debug', width: 340, expanded: true, top: 80 });
     debugPane.on('fold', () => debugMesh && (debugMesh.visible = !!debugPane?.expanded));
     injectButtons();
     const tab = debugPane.addTab({ pages: [{ title: 'Controls' }, { title: 'Shape' }, { title: 'Gooey' }] });
