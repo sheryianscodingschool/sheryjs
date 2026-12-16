@@ -4,8 +4,11 @@ export interface obj {
     [key: string]: any;
 }
 
-/** Returned by every effect function. */
-export interface EffectHandle<T = unknown> {
+/**
+ * Returned by every effect function. It is also awaitable:
+ * `const viewer = await solidViewer(...)` gives the same value as `.ready`.
+ */
+export interface EffectHandle<T = unknown> extends PromiseLike<T | null> {
     /** Resolves with the effect instance once its module has loaded (null if it failed or was destroyed first). */
     ready: Promise<T | null>;
     /** Removes the effect, its listeners and any GPU resources it owns. */

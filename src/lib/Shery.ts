@@ -100,6 +100,7 @@ function lazyEffect<T>(
 
     return {
         ready,
+        then: (onOk, onErr) => ready.then(onOk, onErr),
         destroy() {
             if (disposed) return;
             disposed = true;
