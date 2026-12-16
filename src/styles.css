@@ -39,8 +39,10 @@
   /* IE 10+ */
   user-select: none;
   /* Standard syntax */
-  z-index: 99999999999999999999999999;
+  z-index: 2147483000;
   padding-bottom: 15px;
+  /* Stay on screen while the page scrolls (tweakpane defaults to absolute) */
+  position: fixed !important;
 }
 
 .tp-tabv {

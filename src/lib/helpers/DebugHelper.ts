@@ -74,6 +74,9 @@ export class DebugHelper extends Pane {
             this.menu.style.width = `${width}px`;
             this.menu.style.left = innerWidth - (width + 50) + "px";
             this.menu.style.top = `${top}px`;
+            // Long panels scroll inside themselves instead of running off screen
+            this.menu.style.maxHeight = `calc(100vh - ${top + 20}px)`;
+            this.menu.style.overflowY = "auto";
 
             this.dragger = document.createElement("button");
             this.dragger.classList.add("dragger");
