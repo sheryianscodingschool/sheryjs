@@ -1,6 +1,6 @@
 {
   "name": "sheryjs",
-  "version": "1.0.0",
+  "version": "2.0.0-beta.0",
   "description": "Shery.js: JavaScript library for captivating web effects and 3D features.",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",

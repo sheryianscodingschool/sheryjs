@@ -4,9 +4,21 @@
 
 Shery.js is a powerful and intuitive library that brings modern interactive experiences to your web projects. With its simple API and seamless integration, Shery.js provides a wide range of effects, animations, and utilities, perfect for adding dynamic interactions like mouse followers, image masking, and much more. Whether you're looking to enhance user engagement or create sophisticated 3D web environments, Shery.js is your go-to solution.
 
+## What's new in 2.0
+
+Shery.js 2 is a rewrite in TypeScript. Every v1 feature is still here, and the API is the same where it can be.
+
+- **Nothing to load first.** GSAP, Tweakpane and the CSS are bundled. One `<script>` tag or one `import` is enough.
+- **Named image effects.** `style: "liquid"` instead of `style: 1`. The v1 numbers 1 to 7 still work. Two new effects: `ripple` and `flag`. Add your own with `Shery.registerEffect()`.
+- **Every effect can be removed.** Each function returns a handle with `.destroy()`, and the handle can be awaited: `const viewer = await Shery.solidViewer(...)`.
+- **Lazy loading.** Each effect's code loads the first time you call it, and image planes are only created when they come near the screen.
+- **Exact pointer tracking.** Image effects raycast the pointer onto each plane ([shader-mouse](../../shader-mouse)), and planes follow their elements through [scene-bridge-3d](../../scene-bridge-3d).
+- **Custom shaders on 3D models.** `viewer.extend("MeshName", { vertexShader, fragmentShader })` adds GLSL to a loaded model without losing its lighting, built on [shader3](../../shader3). shader3 is also exported as `Shery.shader3`.
+- **Live demo of every feature:** open `demo/index.html` after `pnpm run build && sh demo/build.sh`.
+
 ## Installation
 
-With Bundler
+With a bundler
 
 ```bash
 npm install sheryjs
@@ -14,28 +26,30 @@ npm install sheryjs
 
 ```javascript
 import Shery from "sheryjs";
+// or only what you use
+import { imageEffect, mouseFollower } from "sheryjs";
 ```
 
-With CDN
-
-```html
-<link rel="stylesheet" href="https://unpkg.com/sheryjs/dist/Shery.css" />
-```
-
-###### Required Libraries
-
-```html
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
-
-<!-- Tweakpane is needed for Debug Panel -->
-<script src="https://cdn.jsdelivr.net/gh/sheryianscodingschool/tweakpane@main/tweakpane.js"></script>
-```
-
-###### Shery JS
+With a CDN
 
 ```html
 <script src="https://unpkg.com/sheryjs/dist/Shery.js"></script>
 ```
+
+That's all: the CDN build already includes GSAP, Tweakpane (for the debug panel) and the styles.
+
+## Migrating from v1
+
+| v1 | v2 |
+| --- | --- |
+| `Shery.css` link, GSAP and Tweakpane script tags | Not needed. Remove them, or keep them: nothing breaks. |
+| `style: 1` to `7` | Still works. Names are clearer: 1 `liquid`, 2 `distortion`, 3 `wave`, 4 `wind`, 5 `wobble`, 6 `perlin`, 7 `cyber`. |
+| `slideStyle` callback for multi-image elements | `slideTrigger: "click" \| "wheel" \| "both" \| "none"`. Swipe works on touch. |
+| No way to undo an effect | `const fx = Shery.imageEffect(...); fx.destroy();` |
+| `solidViewer` returned a promise of attributes | It returns a handle. `await` it to get the same fields (`scene`, `camera`, `models`, `group`...). |
+| Body background could hide image effects | Still true: image effects draw on a canvas behind the page. Put your page background on `html`, not on `body` or a full-page wrapper. |
+| `makeMagnet` always enlarged the follower | Only when you pass `scaleMouse`. |
+| `mouseFollower({ blendMode })` was ignored | It now sets the blend mode. The default is `exclusion`. |
 
 ### Mouse Follower
 
@@ -214,33 +228,42 @@ Shery.fireworkTrail(param);
 
 ### Image Effect
 
-Harsh Bhaiya description dengea
-
-#### [![Usage](https://img.shields.io/badge/Click%20to%20view%20demo-Usage-green?style=for-the-badge&logo=github)](https://sheryjs.vercel.app/mousefollower/)
+Turns images (or elements holding several images) into WebGL planes with a shader effect. The plane follows the element's size and position, and the effect reacts to the pointer.
 
 ```javascript
-const param = {
-  key: value,
-};
-Shery.imageEffect(".images", param);
+Shery.imageEffect(".images", { style: "liquid" });
+
+// Several images in one element become a slider
+Shery.imageEffect(".slider", { gooey: true, slideTrigger: "both" });
 ```
 
 #### Options
 
-| Key            | Type       | Default Value | All Values               | Description                                                                                                                                                                                                         |
-| -------------- | ---------- | ------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `style`        | `number`   | `1`           | 1 to 7                   | Different type of image effect styles                                                                                                                                                                               |
-| `debug`        | `boolean`  | `false`       | true,false               | Enable debug panel                                                                                                                                                                                                  |
-| `gooey`        | `boolean`  | `false`       | true,false               | Enable gooey effect; the gooey effect requires a div with 2 or more images                                                                                                                                          |
-| `config`       | `object`   | -             | debug object             | Config object from debug panel                                                                                                                                                                                      |
-| `preset`       | `string`   | -             | path to preset json file | Config in a json file for more info see <a style =" color:#008CFF;  padding: 2px ; " href="#preset-usage" >this.</a>                                                                                                |
-| `slideStyle`   | `function` | -             | function                 | A callback function to make custom scroll behavior for image effect scroll for more info see <a style =" color:#008CFF;  padding: 2px ; " href="#custom-scroll-trigger-callback" >this.</a>                         |
-| `setUniforms`  | `function` | -             | function                 | Modify uniform values (values you edit via debug panel) dynamical from js or animate them via gsap; etc for more info see <a style =" color:#008CFF;  padding: 2px ; " href="#callback-usage" >this.</a>            |
-| `setAttribute` | `function` | -             | function                 | Modify attribute values (object like camera ,meshes ,etc from 3js) dynamical from js or animate them via gsap; etc for more info see <a style =" color:#008CFF;  padding: 2px ; " href="#callback-usage" >this.</a> |
+| Key | Type | Default | Values | Description |
+| --- | --- | --- | --- | --- |
+| `style` | `string` or `number` | `"default"` | `default`, `liquid`, `distortion`, `wave`, `wind`, `wobble`, `perlin`, `cyber`, `ripple`, `flag`, or 1 to 7 | The effect. Names added with `registerEffect` work too. |
+| `hover` | `string` | `"always"` | `always`, `enter`, `leave` | Effect strength follows the pointer: always on, only while hovering, or off while hovering. |
+| `gooey` | `boolean` | `false` | | Gooey reveal of the next image under the pointer. Needs an element with 2 or more images. |
+| `slideTrigger` | `string` | `"both"` | `click`, `wheel`, `both`, `none` | How a multi-image element changes slides. Touch swipe is included. |
+| `scaleMode` | `string` | `"cover"` | `cover`, `contain`, `stretch` | How the image fills its plane. |
+| `shapeModifier` | `object` | | `shapeRadius`, `shapeEdgeSoftness`, `shapePosition`, `shapeScale`... | Rounded or custom shape mask. |
+| `debug` | `boolean` | `false` | | Show the Tweakpane debug panel. |
+| `config` | `object` | | | Values copied from the debug panel. Use `data-key` on elements to give each one its own config. |
+| `preset` | `string` | | URL of a JSON file | Same as `config`, loaded from a file. See [preset usage](#preset-usage). |
+| `setUniforms` | `function` | | `(uniforms, el) => {}` | Change or animate uniforms from JS. See [callback usage](#callback-usage). |
 
-### Three Dimensional (3D) Experience1
+#### Custom effects
 
-Harsh Bhaiya description dengea
+```javascript
+Shery.registerEffect("myEffect", {
+  fragment: `void effectModifier(inout vec2 uv, inout vec2 uvNext) { uv.x += sin(uv.y * 20.0 + uTime) * 0.01 * effectAmount(); }`,
+});
+Shery.imageEffect("img", { style: "myEffect" });
+```
+
+### Three Dimensional (3D) Experience
+
+Loads glTF models from `<solid-view>` tags and renders them in a full-window canvas behind the page, with optional orbit controls, post-processing and a debug panel.
 
 #### [![Usage](https://img.shields.io/badge/Click%20to%20view%20demo-Usage-green?style=for-the-badge&logo=github)](https://sheryjs.vercel.app/mousefollower/)
 
@@ -298,7 +321,18 @@ const param = {
 Shery.solidViewer("#model", param);
 
 // For Multiple model
-Shery.solidViewer("#group", param);
+const viewer = await Shery.solidViewer("#group", param);
+
+// Add GLSL to a loaded model (shader3). Lighting and shadows keep working,
+// and a uTime uniform is advanced for you.
+viewer.extend("Sphere", {
+  uniforms: { uTime: 0 },
+  vertexShader: [Shery.shader3.math, Shery.shader3.simplex].join("\n") + `
+    uniform float uTime;
+    void main() { s3_position += s3_normal * simplex(s3_position * 2.0 + uTime) * 0.05; }`,
+});
+
+viewer.destroy(); // removes the canvas, listeners and GPU resources
 ```
 
 #### Options
@@ -312,6 +346,7 @@ Shery.solidViewer("#group", param);
 | `lerp`           | `number`            | -             | x <= 0          | Lerp factor of model on scroll                                                                                                                                                                                      |
 | `config`         | `object`            | .             | Config object   | Config object from debug panel                                                                                                                                                                                      |
 | `setAttribute`   | `function`          | -             | function        | Modify attribute values (object like camera ,meshes ,etc from 3js) dynamical from js or animate them via gsap; etc for more info see <a style =" color:#008CFF;  padding: 2px ; " href="#callback-usage" >this.</a> |
+| `dracoDecoderPath` | `string`          | Google CDN    | folder URL      | Where to load the Draco decoder from, for compressed models. Point it at a copy of `three/examples/jsm/libs/draco/` to avoid the CDN. |
 
 ### Custom Scroll Trigger Callback
 

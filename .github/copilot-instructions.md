@@ -3,23 +3,25 @@ Welcome! This repository contains Shery.js — a small library of web effects (m
 Keep this short and actionable. When in doubt follow the patterns below.
 
 1) Big-picture architecture
-- Entry point: `src/index.ts` re-exports `./lib/Shery` and `three`.
+- Entry point: `src/index.ts` re-exports `./lib/Shery`, `./lib/math`, `registerEffect`, `three` and `shader3`, and builds the default `Shery` object.
 - Public API surface: `src/lib/Shery.ts` exposes functions like `imageEffect`, `mouseFollower`, `mouseEnlarger`, `imageMasker`, `makeMagnet`, `textAnimate`, `hoverWithMediaCircle`, and `solidViewer`.
 - Two runtime tiers:
   - Lightweight DOM/GSAP effects (MouseFollower, MakeMagnet, TextAnimator, HoverWithMediaCircle) — loaded lazily via dynamic import and depend mainly on `gsap` + DOM.
   - Heavy Three.js-based effects (imageEffect and solidViewer) — live under `src/lib/effects/imageEffect/*` and depend on `three` and shader code. These initialize a shared `ThreeHelper` and manage many WebGL resources.
 - Resource/flow notes:
-  - Most effects are lazy-imported (see the `import('./effects/...')` calls in `Shery.ts`). Keep public APIs synchronous by queuing actions until the module finishes loading (see `_mfQueue` pattern for MouseFollower).
-  - `ThreeHelper` is a shared renderer/scene/camera manager passed into the image effect instances; it owns mouse state and the render loop.
+  - Most effects are lazy-imported (see the `import('./effects/...')` calls in `Shery.ts`). Every public function returns an `EffectHandle` right away through `lazyEffect(name, start)` in `Shery.ts`: `ready` resolves once the module has loaded, the handle is awaitable, and `destroy()` works before or after loading.
+  - `ThreeHelper` is a shared renderer/scene/camera manager passed into the image effect instances; it owns the renderer, a scene-bridge-3d `Scene` (meshes follow DOM elements) and a shader-mouse `ShaderMouse` (pointer UV per mesh). The shared kit is created lazily by `getKit()`.
 
 2) Build & developer commands (quick)
 - Primary build: pnpm run build → `tsup` (configured in `tsup.config.ts`).
 - Watch during development: pnpm run watch (tsup --watch).
 - Type check: pnpm -s tsc -p tsconfig.json --noEmit (this repo provides a VS Code task labelled "Typecheck").
-- Rollup is used only for building a UMD bundle from the `dist` artifacts (see `rollup.config.js`) — you usually don't need to run Rollup for local development.
+- `tsup.config.ts` builds the npm package (ESM + CJS with code splitting) and the CDN global `dist/Shery.js` (IIFE, everything bundled). `rollup.config.js` is no longer used.
+- Demo: `sh demo/build.sh` copies the CDN build into `demo/`; serve that folder to see every feature.
 
 3) Project-specific conventions & patterns
-- Lazy-loading + queueing: Many public APIs push operations into a queue and call `ensureX()` which does a dynamic import and then drains the queue. Search for `_mfQueue`, `_mfLoading`, `ensureMouseFollower` in `src/lib/Shery.ts` to copy the pattern.
+- Lazy-loading: wrap new effects in `lazyEffect()` in `src/lib/Shery.ts`; return `{ instance, dispose }` from the start function and register per-frame work with `track(k, update, resize)`.
+- Image effects: add new ones to `helpers/effectRegistry.ts` (fragment `effectModifier(inout vec2 uv, inout vec2 uvNext)`, vertex `effectModifier(..., inout vec3 pos)`).
 - Animation loop / resize: Global loop is driven by `animate()` and `resize()` from `src/lib/Utils.ts`. New render/update callbacks should register with `updateItems`/`resizeItems` in `Shery.ts` or use the `ThreeHelper`'s lifecycle.
 - Shader include resolver: `tsup.config.ts` contains a custom esbuild plugin (glslIncludePlugin) that resolves `#include <...>` in glsl files against `src/lib/effects/imageEffect/shaders/features/*` and relative includes. When editing GLSL, prefer using `#include <featureName>` and add files under `shaders/features/*`.
 - GLSL loader: `.glsl` files are treated as text by esbuild and then minified by `esbuild-plugin-glsl`. Expect nested includes to be inlined at build time.
@@ -47,16 +49,21 @@ Keep this short and actionable. When in doubt follow the patterns below.
 - Changing `tsup.config.ts`'s glsl plugin or loader requires a rebuild; runtime dev server won't hot-reload shader include graph reliably.
 
 8) Examples (copyable snippets)
-- Queue + lazy import pattern (from `Shery.ts`):
-  const _mfQueue: Array<() => void> = [];
-  function ensureMouseFollower() { /* dynamic import and drain queue */ }
+- Lazy effect pattern (from `Shery.ts`):
+  export function textAnimate(selector, opts = {}) {
+    return lazyEffect("textAnimate", async () => {
+      const { default: TextAnimator } = await import("./effects/TextAnimator");
+      const instance = new TextAnimator(selector, opts);
+      return { instance, dispose: () => instance.destroy() };
+    });
+  }
 
 - Disposing textures (from `ImageEffect.removeItem`):
   it.material.dispose && it.material.dispose();
   for (const t of it.textures) { t && t.dispose && t.dispose(); }
 
 9) If you need to run tests or demo pages
-- This repo doesn't include an automated test suite. The `test/` folder contains demo pages you can open in a browser. For local component testing run `pnpm run build` then inspect `dist/` or serve demo files from `test/public`.
+- This repo doesn't include an automated test suite. Run `pnpm run build && sh demo/build.sh`, then serve `demo/` and check the browser console.
 
 10) Where to look for help in the repo
 - For Three.js specifics inspect the `helpers/ThreeHelper.ts` and `effects/imageEffect/*` helpers.
