@@ -35,7 +35,7 @@ export default function scaleMode(el: Element, uniforms: Uniforms) {
     Object.assign(uniforms, { uScaleMode: { value: mode as number } });
 
     // Tab index 0 corresponds to 'Controls'
-    createDebug(0, (page) => {
+    createDebug(1, (page) => {
         addBinding(page, uniforms, uniforms.uScaleMode!, { options: { Stretch: 0, Cover: 1, Contain: 2 }, label: 'Scale Mode' });
     });
 }

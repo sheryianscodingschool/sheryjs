@@ -92,7 +92,7 @@ class UniformsBuilder {
 
     if (!tabs) return;
     const el = this.uniforms.__el;
-    tabs[2].controller.ic_.view.element.style.display = !!el && el.tagName.toLowerCase() === 'div' ? 'block' : 'none';
+    tabs[2].controller.itemController.view.element.style.display = !!el && el.tagName.toLowerCase() === 'div' ? 'block' : 'none';
     if(tabs[2].selected) tabs[1].selected = true; // force refresh of the tab to show correct fields
   };
 

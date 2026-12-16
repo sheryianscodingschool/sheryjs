@@ -185,21 +185,23 @@ function injectButtons() {
 }
 
 // Folder creation with style trim (preserve original behavior)
-export function createDebugGroup(container: TabPageApi | FolderApi, title: string = 'Group'): FolderApi | undefined {
+export function createDebugGroup(container: TabPageApi | FolderApi, title: string = 'Group', isSubfolder: boolean = false): FolderApi | undefined {
     if (!isDebugEnabled) return undefined;
     const c = container as AddFolderCapable;
     const folder: FolderApi | undefined = c?.addFolder ? c.addFolder({ title }) : undefined;
+
     if (folder?.element) {
         const el = folder.element;
         el.parentElement && (el.parentElement.style.padding = '0');
         el.style.margin = '0';
-        if (el.children.length >= 2) {
+        // Only strip header elements for top-level groups, not subfolders
+        if (!isSubfolder && el.children.length >= 2) {
             el.removeChild(el.children[0]);
             el.removeChild(el.children[0]);
         }
     }
-    // Initially hide new groups - setDebugElem will show the selected one
-    if (folder) folder.hidden = true;
+    // Only hide top-level groups - subfolders inherit visibility from parent
+    if (folder && !isSubfolder) folder.hidden = true;
     return folder;
 }
 

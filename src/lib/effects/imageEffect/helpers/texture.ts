@@ -31,14 +31,14 @@ const isDivElement = (el: Element): el is HTMLDivElement =>
 const normalizeIndex = (index: number, length: number) => (length ? ((index % length) + length) % length : 0);
 
 function getTextureAspect(texture: THREE.Texture): number {
-  const img: any = (texture ).image || {};
+  const img: any = (texture).image || {};
   const w = (img.width || img.videoWidth) || 1;
   const h = (img.height || img.videoHeight) || 1;
   return Math.max(1, w) / Math.max(1, h);
 }
 
 function initTextureSafe(three: ThreeHelper, texture: THREE.Texture) {
-  try { three.renderer.initTexture(texture ); } catch { /* no-op */ }
+  try { three.renderer.initTexture(texture); } catch { /* no-op */ }
 }
 
 export async function loadTextureForElement(
@@ -95,7 +95,7 @@ export async function loadTextureForElement(
   };
 
   const loadImageTexture = async (imgEl: HTMLImageElement): Promise<THREE.Texture> => {
-    let url = (imgEl.getAttribute('src') || (imgEl ).src || '').trim();
+    let url = (imgEl.getAttribute('src') || (imgEl).src || '').trim();
     const blobUrl = url ? await fetchAsBlobUrl(url).catch(() => null) : null;
     if (blobUrl) url = blobUrl;
     const texture = await loadWith(loader, url);
@@ -139,10 +139,10 @@ export async function loadTextureForElement(
 
     if (uniforms.uTexAspect) uniforms.uTexAspect.value = getTextureAspect(cur);
 
-    initTextureSafe(three, cur );
+    initTextureSafe(three, cur);
     if (n > 1) {
-      initTextureSafe(three, prev );
-      initTextureSafe(three, next );
+      initTextureSafe(three, prev);
+      initTextureSafe(three, next);
     }
 
     return { index: i };

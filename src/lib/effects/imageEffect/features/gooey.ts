@@ -31,7 +31,7 @@ export default function gooey(el: Element, uniforms: Uniforms) {
     if (firstGooeySetup) {
         const tab = getTabs()![2];
         const isDiv = el.tagName.toLowerCase() === 'div';
-        tab.controller.ic_.view.element.style.display = isDiv ? 'block' : 'none';
+        tab.controller.itemController.view.element.style.display = isDiv ? 'block' : 'none';
     }
     firstGooeySetup = false;
 
