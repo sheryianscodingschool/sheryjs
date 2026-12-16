@@ -92,7 +92,7 @@
 <section id="gallery">
   <div class="eyebrow">imageEffect</div>
   <h2>Ten shader effects</h2>
-  <p class="lead">Each card is one registered effect. <code>Shery.imageEffect(".card img", { style: "wave" })</code>. The v1 numbers 1 to 7 still work and map to the named effects.</p>
+  <p class="lead">The pointer is raycast onto each image plane with shader-mouse, and scene-bridge-3d keeps the planes on top of the DOM. Each card is one registered effect. <code>Shery.imageEffect(".card img", { style: "wave" })</code>. The v1 numbers 1 to 7 still work and map to the named effects.</p>
   <div class="controls">
     <span class="lbl">Strength follows the mouse:</span>
     <button data-hover="always" class="on">always</button>
@@ -163,7 +163,7 @@
 <section id="viewer">
   <div class="eyebrow">solidViewer</div>
   <h2>3D viewer</h2>
-  <p class="lead">Loads a glTF model from a <code>&lt;solid-view&gt;</code> tag, with orbit controls and textures from a <code>&lt;textures&gt;</code> tag. It opens full screen.</p>
+  <p class="lead">Loads a glTF model from a <code>&lt;solid-view&gt;</code> tag, with orbit controls and textures from a <code>&lt;textures&gt;</code> tag. It opens full screen. The surface ripple is added with <code>viewer.extend()</code>, built on shader3, so the model keeps its normal lighting.</p>
   <div class="viewer-box">
     <button id="viewerBtn">Open 3D viewer</button>
     <span class="hint" style="margin:0">Drag to orbit. Press the close button to return.</span>
@@ -289,6 +289,14 @@
     vBtn.textContent = 'Open 3D viewer';
     if (!v) { viewer = null; document.body.classList.remove('viewer-open'); return; }
     close.style.display = 'block';
+    // shader3 via solidViewer.extend: noise displacement that keeps three's lighting
+    v.extend('Sphere', {
+      uniforms: { uTime: 0, uAmp: 0.06 },
+      vertexShader: [Shery.shader3.math, Shery.shader3.simplex].join("\n") + `
+
+        uniform float uTime; uniform float uAmp;
+        void main() { s3_position += s3_normal * simplex(vec3(s3_position * 2.0 + uTime * 0.4)) * uAmp; }`,
+    });
     (function spin() { if (!viewer) return; v.models.forEach(m => m.rotation.y += 0.004); requestAnimationFrame(spin); })();
   };
   close.onclick = () => { viewer && viewer.destroy(); viewer = null; close.style.display = 'none'; document.body.classList.remove('viewer-open'); };

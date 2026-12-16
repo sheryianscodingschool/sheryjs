@@ -149,8 +149,10 @@ export default class ImageEffect {
         cfg && applyInitialElementConfig(uniforms, cfg);
 
         const mesh = createMesh(textures, uniforms, effect);
-        this.three.scene.add(mesh, el);
+        // autoHide: meshes of off-screen, zero-size or detached elements are not drawn
+        this.three.scene.add(mesh, el, { autoHide: true });
         item.mesh = mesh;
+        uniformsBuilder.attachMesh(mesh);
         item.material = mesh.material as THREE.ShaderMaterial;
 
         item.setEffect = (next: string) => {

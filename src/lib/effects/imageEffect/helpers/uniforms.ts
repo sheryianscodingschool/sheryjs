@@ -113,7 +113,13 @@ class UniformsBuilder {
     if (this.uniforms.uIsSelected) this.uniforms.uIsSelected.value = true;
   }
 
+  /** Hand the item's mesh to the pointer tracker (call again after swapping meshes). */
+  public attachMesh(mesh: THREE.Mesh) {
+    if (this.mouseHelper && this.mouseItemRef) this.mouseHelper.track(this.mouseItemRef, mesh);
+  }
+
   public dispose() {
+    if (this.mouseHelper && this.mouseItemRef) this.mouseHelper.untrack(this.mouseItemRef);
     const el = this.uniforms.__el as Element | undefined;
     if (el) {
       try { el.removeEventListener('click', this.onClick); } catch { /* noop */ }

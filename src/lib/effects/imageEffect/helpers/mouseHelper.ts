@@ -27,12 +27,42 @@ export interface MouseInfo {
 }
 
 
+/**
+ * Pointer position per image, in the image's UV space.
+ *
+ * Once an item has a mesh it is tracked by shader-mouse, which raycasts the
+ * actual plane (so rotated, scaled or offset meshes stay exact) and keeps the
+ * UV moving past the edges. Before that, and if tracking fails, the DOM rect
+ * is used.
+ */
 export class MouseHelper {
     private uvMap = new WeakMap<MouseReactiveItem, { u: number; v: number }>()
     private hoverMap = new WeakMap<MouseReactiveItem, number>(); // 0 | 1
     constructor(private three: ThreeHelper) {}
 
+    /** Start raycast tracking for the item's mesh. */
+    track(item: MouseReactiveItem, mesh: THREE.Mesh) {
+        if (item.mesh && item.mesh !== mesh) this.untrack(item);
+        item.mesh = mesh;
+        // No uniform written by shader-mouse itself: getInfo reads the state
+        this.three.pointer.add(mesh, { uniform: '__sheryPointer' });
+    }
+
+    untrack(item: MouseReactiveItem) {
+        if (item.mesh && this.three.isReady()) this.three.pointer.remove(item.mesh);
+        item.mesh = null;
+    }
+
     getInfo(item: MouseReactiveItem): MouseInfo {
+        const state = item.mesh && this.three.isReady() ? this.three.pointer.getState(item.mesh) : null;
+        if (state && item.mesh!.visible) {
+            const pointer = readPointer(this.three);
+            return { x: state.uv.x, y: state.uv.y, isDown: !!pointer?.isDown, intercept: state.isHover ? 1 : 0 };
+        }
+        return this.fromRect(item);
+    }
+
+    private fromRect(item: MouseReactiveItem): MouseInfo {
         const el = (item.el || (item.uniforms && (item.uniforms.__el as Element))) as HTMLElement | undefined;
         const pointer = readPointer(this.three);
 

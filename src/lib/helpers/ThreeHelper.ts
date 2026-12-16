@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { createElem } from '../Utils';
 import Scene from 'scene-bridge-3d';
+import { ShaderMouse } from 'shader-mouse';
 import { MouseState } from '../types';
 
 export class ThreeHelper {
@@ -9,6 +10,7 @@ export class ThreeHelper {
     private _camera?: THREE.PerspectiveCamera;
     private _raycaster?: THREE.Raycaster;
     private _scene?: Scene;
+    private _pointer?: ShaderMouse;
     private _canvas?: HTMLCanvasElement;
     private _textureLoader?: THREE.TextureLoader;
     private _gltfLoader?: GLTFLoader;
@@ -55,7 +57,10 @@ export class ThreeHelper {
         this._camera.position.z = 1;
 
         // Create scene and raycaster
-        this._scene = new Scene(this._camera);
+        // Rects are measured against the canvas, so a scrolled or offset container still lines up
+        this._scene = new Scene(this._camera, { container: this._canvas });
+        // Pointer → mesh UV for every image plane; stepped by our own loop
+        this._pointer = new ShaderMouse({ camera: this._camera, domElement: this._canvas, autoUpdate: false });
         this._raycaster = new THREE.Raycaster();
         this._raycaster.params.Mesh = { threshold: 0.001 };
     }
@@ -82,6 +87,8 @@ export class ThreeHelper {
         // Prefer Three.Clock delta if available to ensure consistent timing
         const delta = this._clock ? this._clock.getDelta() : dt;
         this.scene.update(delta);
+        // After the scene has synced mesh transforms to the DOM, so the ray hits where the image is
+        this._pointer?.update(delta);
 
         this._raycaster.setFromCamera(this.mouseVec, this._camera);
 
@@ -100,6 +107,12 @@ export class ThreeHelper {
     get scene(): Scene {
         if (!this._scene) throw new Error('Call create() before accessing scene');
         return this._scene;
+    }
+
+    /** Pointer tracking in mesh UV space (shader-mouse). */
+    get pointer(): ShaderMouse {
+        if (!this._pointer) throw new Error('Call create() before accessing pointer');
+        return this._pointer;
     }
 
     get camera(): THREE.PerspectiveCamera {

@@ -41,8 +41,10 @@
     "@kitschpatrol/tweakpane-image-plugin": "^2.0.1",
     "@tweakpane/plugin-essentials": "^0.2.1",
     "gsap": "^3.12.7",
-    "scene-bridge-3d": "^1.0.5",
+    "scene-bridge-3d": "file:../../scene-bridge-3d",
     "three": "^0.176.0",
-    "tweakpane": "^4.0.5"
+    "tweakpane": "^4.0.5",
+    "shader-mouse": "file:../../shader-mouse",
+    "shader3": "file:../../shader3"
   }
 }

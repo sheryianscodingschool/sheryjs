@@ -21,8 +21,14 @@ importers:
         specifier: ^3.12.7
         version: 3.13.0
       scene-bridge-3d:
-        specifier: ^1.0.5
-        version: 1.0.5(three@0.176.0)
+        specifier: file:../../scene-bridge-3d
+        version: file:../../scene-bridge-3d(three@0.176.0)
+      shader-mouse:
+        specifier: file:../../shader-mouse
+        version: file:../../shader-mouse(three@0.176.0)
+      shader3:
+        specifier: file:../../shader3
+        version: file:../../shader3(three@0.176.0)
       three:
         specifier: ^0.176.0
         version: 0.176.0
@@ -834,10 +840,27 @@ packages:
     engines: {node: '>=18.0.0', npm: '>=8.0.0'}
     hasBin: true
 
-  scene-bridge-3d@1.0.5:
-    resolution: {integrity: sha512-wi8A7jEvsi/xgOGHLi1jcPThiqpgJ510LEzBveceCwH3A1EUVJcmuTAzcUiyzuKgmhIPGmwpWMbfA7RX1xMyvQ==}
+  scene-bridge-3d@file:../../scene-bridge-3d:
+    resolution: {directory: ../../scene-bridge-3d, type: directory}
     peerDependencies:
-      three: ^0.160.0
+      three: '>=0.150.0'
+
+  shader-mouse@file:../../shader-mouse:
+    resolution: {directory: ../../shader-mouse, type: directory}
+    peerDependencies:
+      '@react-three/fiber': '>=8.0.0'
+      react: '>=18.0.0'
+      three: '>=0.128.0'
+    peerDependenciesMeta:
+      '@react-three/fiber':
+        optional: true
+      react:
+        optional: true
+
+  shader3@file:../../shader3:
+    resolution: {directory: ../../shader3, type: directory}
+    peerDependencies:
+      three: '>=0.163.0'
 
   shebang-command@2.0.0:
     resolution: {integrity: sha512-kHxr2zZpYtdmrN1qDjrrX/Z1rR1kG8Dx+gkpK1G4eXmvXswmcE1hTWBWYUzlraYw1/yZp6YuDY77YtvbN0dmDA==}
@@ -1550,7 +1573,15 @@ snapshots:
       '@rollup/rollup-win32-x64-msvc': 4.50.2
       fsevents: 2.3.3
 
-  scene-bridge-3d@1.0.5(three@0.176.0):
+  scene-bridge-3d@file:../../scene-bridge-3d(three@0.176.0):
+    dependencies:
+      three: 0.176.0
+
+  shader-mouse@file:../../shader-mouse(three@0.176.0):
+    dependencies:
+      three: 0.176.0
+
+  shader3@file:../../shader3(three@0.176.0):
     dependencies:
       three: 0.176.0
 
