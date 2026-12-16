@@ -331,7 +331,7 @@ export async function solidViewer(selector = "solid-view", opts: SolidViewerPara
     const loader = new GLTFLoader();
     const draco = new DRACOLoader();
     draco.setDecoderConfig({ type: "js" });
-    draco.setDecoderPath("https://www.gstatic.com/draco/v1/decoders/");
+    draco.setDecoderPath(opts?.dracoDecoderPath ?? "https://www.gstatic.com/draco/v1/decoders/");
     loader.setDRACOLoader(draco);
     const loadPromises = sources.map((source) => {
       return loader.loadAsync(source);

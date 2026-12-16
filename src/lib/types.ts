@@ -98,6 +98,8 @@ export interface SolidViewerParams {
     orbitControl?: boolean;
     postprocessing?: boolean;
     config?: obj;
+    /** Folder with draco_decoder.js, for Draco-compressed models. Defaults to Google's CDN. */
+    dracoDecoderPath?: string;
     /** Called once models are loaded with the viewer's scene, camera, renderer and models. */
     setAttribute?: (attr: SolidAttributes) => void;
 }
