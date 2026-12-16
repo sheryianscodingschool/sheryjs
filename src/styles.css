@@ -219,3 +219,12 @@
 .____fireworkTrail {
   z-index: 99998;
 }
+
+/* solidViewer canvas: fills the window behind the page, like imageEffect's */
+._canvas_container {
+  pointer-events: none;
+  position: fixed;
+  z-index: -1;
+  top: 0;
+  left: 0;
+}
