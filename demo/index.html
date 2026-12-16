@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:search" content="Shery.js 2 demo: every feature of the rewritten library running live (image effects, gooey slider, cursor follower, magnets, masker, media circle, firework trail, 3D viewer)">
+<title>Shery.js 2 demo</title>
+<style>
+  :root{--bg:#0d0d0f;--fg:#f1efe9;--dim:#8d8a83;--line:#26262a;--acc:#d7ff3a}
+  *{box-sizing:border-box}
+  html{background:var(--bg)}
+  body{margin:0;color:var(--fg);font:15px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+  a{color:inherit}
+  header.bar{position:sticky;top:0;z-index:50;display:flex;gap:18px;align-items:center;padding:14px 28px;background:rgba(13,13,15,.82);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  header.bar b{font-weight:600;letter-spacing:-.01em}
+  header.bar nav{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--dim)}
+  header.bar nav a{text-decoration:none}
+  header.bar nav a:hover{color:var(--fg)}
+  header.bar .sp{flex:1}
+  .chip{font:12px/1 ui-monospace,Menlo,monospace;color:var(--dim);border:1px solid var(--line);border-radius:99px;padding:6px 10px}
+  button,.btn{font:inherit;font-size:13px;color:var(--fg);background:#1a1a1e;border:1px solid #333;border-radius:99px;padding:8px 16px;cursor:pointer}
+  button:hover{border-color:var(--fg)}
+  button.on{background:var(--acc);color:#111;border-color:var(--acc)}
+  section{padding:96px 28px;border-bottom:1px solid var(--line);max-width:1280px;margin:0 auto}
+  .eyebrow{font:12px ui-monospace,Menlo,monospace;color:var(--acc);text-transform:uppercase;letter-spacing:.08em}
+  h1{font-size:clamp(48px,8vw,112px);line-height:.95;letter-spacing:-.04em;margin:12px 0 0;font-weight:600}
+  h2{font-size:clamp(30px,4vw,48px);letter-spacing:-.03em;margin:8px 0 12px;font-weight:600;line-height:1.05}
+  p.lead{color:var(--dim);max-width:60ch;margin:0 0 28px}
+  code{font:13px ui-monospace,Menlo,monospace;color:#c9c6bf;background:#18181b;padding:2px 6px;border-radius:4px}
+  .hero{display:grid;grid-template-columns:1fr 1.2fr;gap:48px;align-items:center;padding-top:72px}
+  .slider{width:100%;aspect-ratio:4/3;border-radius:14px;overflow:hidden}
+  .slider img{display:none}
+  .hint{font-size:13px;color:var(--dim);margin-top:12px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:22px}
+  .card figure{margin:0}
+  .card img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;border-radius:10px}
+  .card figcaption{display:flex;justify-content:space-between;margin-top:10px;font-size:14px}
+  .card figcaption span{color:var(--dim);font:12px ui-monospace,Menlo,monospace}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:28px;align-items:center}
+  .controls .lbl{font-size:13px;color:var(--dim);margin-right:4px}
+  .magnets{display:flex;gap:28px;flex-wrap:wrap;align-items:center;margin-top:8px}
+  .magnet{width:140px;height:140px;border-radius:50%;display:grid;place-items:center;border:1px solid #3a3a40;font-size:14px}
+  .magnet.fill{background:var(--acc);color:#111;border:none}
+  .enlarge-me{font-size:clamp(40px,7vw,88px);font-weight:600;letter-spacing:-.04em;margin:40px 0 0;line-height:1}
+  .mask-wrap{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+  .mask-img{width:100%;height:420px;object-fit:cover;display:block;border-radius:14px}
+  .mask-target{width:100%;height:440px;border-radius:14px;overflow:hidden;display:grid;place-items:center;background:#16161a}
+  .mask-target h3{font-size:clamp(40px,8vw,110px);letter-spacing:-.05em;margin:0;text-align:center;line-height:.9}
+  .list{border-top:1px solid var(--line)}
+  .list .row{display:flex;justify-content:space-between;align-items:baseline;padding:28px 4px;border-bottom:1px solid var(--line);font-size:clamp(26px,4vw,48px);letter-spacing:-.03em}
+  .list .row span{font:13px ui-monospace,Menlo,monospace;color:var(--dim)}
+  .text-demo{font-size:clamp(34px,5vw,64px);letter-spacing:-.03em;line-height:1.05;margin:0 0 20px;font-weight:600}
+  .viewer-box{border:1px dashed #3a3a40;border-radius:14px;padding:28px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+  textures{display:none}
+  solid-group{display:none}
+  body.viewer-open{overflow:hidden}
+  body.viewer-open solid-group{display:block;position:fixed;inset:0;z-index:99990;cursor:grab}
+  body.viewer-open ._canvas_container{z-index:99980;background:radial-gradient(circle at 50% 40%,#1d1d24,#08080a)}
+  #closeViewer{position:fixed;right:24px;top:24px;z-index:100000;display:none}
+  footer{padding:40px 28px;color:var(--dim);font-size:13px;max-width:1280px;margin:0 auto}
+  .err{position:fixed;right:16px;bottom:16px;z-index:100001;max-width:520px;background:#3a0d0d;color:#ffd6d6;border:1px solid #7a2a2a;border-radius:10px;padding:12px 14px;font:12px ui-monospace,Menlo,monospace;display:none;white-space:pre-wrap}
+  @media (max-width:860px){.hero{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <b>Shery.js 2</b>
+  <nav>
+    <a href="#gallery">Image effects</a><a href="#cursor">Cursor</a><a href="#masker">Masker</a>
+    <a href="#media">Media circle</a><a href="#text">Text</a><a href="#extras">Trail + FPS</a><a href="#viewer">3D viewer</a>
+  </nav>
+  <div class="sp"></div>
+  <span class="chip" id="build">build …</span>
+  <button id="debugBtn" title="Reload with the tweakpane debug panel">Debug panel</button>
+</header>
+
+<section class="hero" id="top">
+  <div>
+    <div class="eyebrow">imageEffect · gooey slider</div>
+    <h1 class="hero-title">Shery.js 2</h1>
+    <p class="lead" style="margin-top:20px">The rewrite, running live. Every section below uses the current build of the library from the <code>rewrite/complete</code> branch.</p>
+  </div>
+  <div>
+    <div class="slider" id="hero">
+      <img src="assets/img1.jpg" alt=""><img src="assets/img2.jpg" alt=""><img src="assets/img3.jpg" alt=""><img src="assets/img4.jpg" alt="">
+    </div>
+    <div class="hint">Click or scroll on the image to change slides. Move over it to see the gooey reveal.</div>
+  </div>
+</section>
+
+<section id="gallery">
+  <div class="eyebrow">imageEffect</div>
+  <h2>Ten shader effects</h2>
+  <p class="lead">Each card is one registered effect. <code>Shery.imageEffect(".card img", { style: "wave" })</code>. The v1 numbers 1 to 7 still work and map to the named effects.</p>
+  <div class="controls">
+    <span class="lbl">Strength follows the mouse:</span>
+    <button data-hover="always" class="on">always</button>
+    <button data-hover="enter">on enter</button>
+    <button data-hover="leave">on leave</button>
+  </div>
+  <div class="grid" id="fxGrid"></div>
+</section>
+
+<section id="cursor">
+  <div class="eyebrow">mouseFollower · makeMagnet · mouseEnlarger</div>
+  <h2>Cursor</h2>
+  <p class="lead">The dot follows the pointer with skew. The circles pull toward it, and the follower grows over them.</p>
+  <div class="controls">
+    <span class="lbl">Follower:</span>
+    <button id="followerBtn" class="on">on</button>
+    <button id="skewBtn" class="on">skew</button>
+  </div>
+  <div class="magnets">
+    <div class="magnet">Magnet</div>
+    <div class="magnet fill">Magnet</div>
+    <div class="magnet">Pull</div>
+  </div>
+  <div class="enlarge-me">Hover to enlarge</div>
+</section>
+
+<section id="masker">
+  <div class="eyebrow">imageMasker</div>
+  <h2>Masker</h2>
+  <p class="lead">The image zooms inside its frame and a label circle replaces the cursor.</p>
+  <div class="mask-wrap">
+    <img class="mask-img" src="assets/img4.jpg" alt="Masked image">
+    <img class="mask-img" src="assets/img6.jpg" alt="Masked image">
+  </div>
+</section>
+
+<section id="media">
+  <div class="eyebrow">hoverWithMediaCircle</div>
+  <h2>Media circle</h2>
+  <p class="lead">Each row shows its own image in a circle that follows the pointer.</p>
+  <div class="list">
+    <div class="row">Liquid <span>01</span></div>
+    <div class="row">Distortion <span>02</span></div>
+    <div class="row">Perlin <span>03</span></div>
+    <div class="row">Cyber <span>04</span></div>
+  </div>
+</section>
+
+<section id="text">
+  <div class="eyebrow">textAnimate</div>
+  <h2>Text</h2>
+  <p class="text-demo t1">Letters rise one by one.</p>
+  <p class="text-demo t2">And this one waves in.</p>
+  <button id="replayText">Replay</button>
+</section>
+
+<section id="extras">
+  <div class="eyebrow">fireworkTrail · fpsSetting</div>
+  <h2>Trail and frame rate</h2>
+  <p class="lead">Turn the trail on and move or click anywhere. The FPS graph shows the shared render loop, capped by <code>fpsSetting</code>.</p>
+  <div class="controls">
+    <button id="trailBtn">Firework trail</button>
+    <span class="lbl" style="margin-left:16px">FPS cap:</span>
+    <button data-fps="30">30</button><button data-fps="60" class="on">60</button><button data-fps="0">none</button>
+  </div>
+</section>
+
+<section id="viewer">
+  <div class="eyebrow">solidViewer</div>
+  <h2>3D viewer</h2>
+  <p class="lead">Loads a glTF model from a <code>&lt;solid-view&gt;</code> tag, with orbit controls and textures from a <code>&lt;textures&gt;</code> tag. It opens full screen.</p>
+  <div class="viewer-box">
+    <button id="viewerBtn">Open 3D viewer</button>
+    <span class="hint" style="margin:0">Drag to orbit. Press the close button to return.</span>
+  </div>
+</section>
+
+<solid-group id="planets">
+  <solid-view id="planet" data-source="assets/sphere.glb"></solid-view>
+</solid-group>
+<textures><img id="planetMap" src="assets/planet.jpg" alt=""></textures>
+<button id="closeViewer">Close 3D viewer</button>
+
+<footer>Shery.js 2 demo. Debug mode: add <code>#debug</code> to the address. <span id="stamp"></span></footer>
+<div class="err" id="err"></div>
+
+<script src="Shery.js"></script>
+<script>
+(() => {
+  const errBox = document.getElementById('err');
+  const report = (msg) => { errBox.style.display = 'block'; errBox.textContent += msg + '\n'; };
+  addEventListener('error', e => report(e.message));
+  addEventListener('unhandledrejection', e => report(String(e.reason)));
+  const origErr = console.error;
+  console.error = (...a) => { report(a.map(String).join(' ')); origErr(...a); };
+  window.__errors = [];
+  const _r = report; window.__report = _r;
+
+  if (!window.Shery) { report('Shery.js did not load'); return; }
+  const debug = location.hash === '#debug';
+  const dbgBtn = document.getElementById('debugBtn');
+  dbgBtn.classList.toggle('on', debug);
+  dbgBtn.onclick = () => { location.hash = debug ? '' : 'debug'; location.reload(); };
+
+  fetch('build.json').then(r => r.json()).then(b => {
+    document.getElementById('build').textContent = 'build ' + b.commit + ' · ' + b.time;
+  }).catch(() => {});
+
+  // Hero slider: several images in one element become a gooey slider
+  Shery.imageEffect('#hero', { style: 'default', gooey: true, slideTrigger: 'both', debug });
+
+  // Effect gallery
+  const effects = [
+    ['default', 'base'], ['liquid', 'v1 #1'], ['distortion', 'v1 #2'], ['wave', 'v1 #3'], ['wind', 'v1 #4'],
+    ['wobble', 'v1 #5'], ['perlin', 'v1 #6'], ['cyber', 'v1 #7'], ['ripple', 'new'], ['flag', 'new'],
+  ];
+  const grid = document.getElementById('fxGrid');
+  effects.forEach(([name, tag], i) => {
+    const c = document.createElement('div');
+    c.className = 'card';
+    c.innerHTML = `<figure><img class="fx-${name}" src="assets/img${(i % 6) + 1}.jpg" alt="${name} effect"><figcaption>${name}<span>${tag}</span></figcaption></figure>`;
+    grid.appendChild(c);
+  });
+  let gallery = [];
+  const buildGallery = (hover) => {
+    gallery.forEach(h => h.destroy());
+    gallery = effects.map(([name]) => Shery.imageEffect('.fx-' + name, { style: name, hover, debug: debug && name === 'liquid' }));
+  };
+  buildGallery('always');
+  document.querySelectorAll('[data-hover]').forEach(b => b.onclick = () => {
+    document.querySelectorAll('[data-hover]').forEach(x => x.classList.toggle('on', x === b));
+    buildGallery(b.dataset.hover);
+  });
+
+  // Cursor
+  let skew = true;
+  let follower = Shery.mouseFollower({ skew });
+  Shery.makeMagnet('.magnet', { scaleMouse: 3, strength: 0.5 });
+  Shery.mouseEnlarger('.enlarge-me', { scale: 6 });
+  const fBtn = document.getElementById('followerBtn');
+  const sBtn = document.getElementById('skewBtn');
+  fBtn.onclick = () => {
+    if (follower) { follower.destroy(); follower = null; } else follower = Shery.mouseFollower({ skew });
+    fBtn.classList.toggle('on', !!follower); fBtn.textContent = follower ? 'on' : 'off';
+  };
+  sBtn.onclick = () => {
+    skew = !skew; sBtn.classList.toggle('on', skew);
+    if (follower) { follower.destroy(); follower = Shery.mouseFollower({ skew }); }
+  };
+
+  // Masker, media circle, text
+  Shery.imageMasker('.mask-img', { mouseFollower: true, text: 'View', scale: 1.15, ease: 'expo.out', duration: 0.8 });
+  Shery.hoverWithMediaCircle('.list .row', { images: ['assets/img1.jpg', 'assets/img3.jpg', 'assets/img5.jpg', 'assets/img2.jpg'], size: 260 });
+  let texts = [];
+  const runText = () => {
+    texts.forEach(t => t.destroy());
+    texts = [Shery.textAnimate('.t1', { style: 1, y: 10, delay: 0.1, duration: 2, ease: 'cubic-bezier(0.23, 1, 0.320, 1)' }),
+             Shery.textAnimate('.t2', { style: 2, y: 10, delay: 0.1, duration: 2, ease: 'cubic-bezier(0.23, 1, 0.320, 1)' })];
+  };
+  new IntersectionObserver((e, o) => { if (e[0].isIntersecting) { runText(); o.disconnect(); } }).observe(document.getElementById('text'));
+  document.getElementById('replayText').onclick = runText;
+
+  // Trail + fps
+  let trail = null;
+  const tBtn = document.getElementById('trailBtn');
+  tBtn.onclick = () => {
+    if (trail) { trail.destroy(); trail = null; } else trail = Shery.fireworkTrail({ click: true, mousemove: true, textureUrls: [1, 2, 3, 4].map(i => `assets/particles/${i}.jpg`) });
+    tBtn.classList.toggle('on', !!trail);
+  };
+  Shery.fpsSetting({ targetFps: 60, graph: true });
+  document.querySelectorAll('[data-fps]').forEach(b => b.onclick = () => {
+    document.querySelectorAll('[data-fps]').forEach(x => x.classList.toggle('on', x === b));
+    Shery.fpsSetting({ targetFps: +b.dataset.fps, graph: true });
+  });
+
+  // 3D viewer
+  let viewer = null;
+  const vBtn = document.getElementById('viewerBtn');
+  const close = document.getElementById('closeViewer');
+  vBtn.onclick = async () => {
+    if (viewer) return;
+    vBtn.textContent = 'Loading…';
+    document.body.classList.add('viewer-open');
+    viewer = Shery.solidViewer('#planets', {
+      orbitControl: true, debug, dracoDecoderPath: 'assets/draco/',
+      config: {
+        scene_texture: '', ambientLight: '#ffffff', ambientIntensity: 3,
+        cameraFov: 30, cameraPositionZ: 12,
+        solid: [{ __DEFAULT__: { scaleMultiplier: 3 } }],
+        materials: [{ Sphere: { holder_map: 'planetMap', metalness: 0, roughness: 0.8 } }],
+      },
+    });
+    const v = await viewer;
+    vBtn.textContent = 'Open 3D viewer';
+    if (!v) { viewer = null; document.body.classList.remove('viewer-open'); return; }
+    close.style.display = 'block';
+    (function spin() { if (!viewer) return; v.models.forEach(m => m.rotation.y += 0.004); requestAnimationFrame(spin); })();
+  };
+  close.onclick = () => { viewer && viewer.destroy(); viewer = null; close.style.display = 'none'; document.body.classList.remove('viewer-open'); };
+})();
+</script>
+</body>
+</html>
