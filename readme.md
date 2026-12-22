@@ -1,6 +1,6 @@
 # Shery.js
 
-![Shery.js banner](https://cdn.jsdelivr.net/gh/sheryianscodingschool/sheryjs@main/media/banner.png)
+![Shery.js banner](./media/banner.png)
 
 [![npm version](https://img.shields.io/npm/v/sheryjs)](https://www.npmjs.com/package/sheryjs)
 [![npm downloads](https://img.shields.io/npm/dm/sheryjs)](https://www.npmjs.com/package/sheryjs)
@@ -172,16 +172,16 @@ Shery.imageEffect(".img", {
 
 | `style` | Effect | Preview |
 | --- | --- | --- |
-| `1` or `5` | **Simple Liquid Distortion**: a liquid-like distortion, in two variants | ![Simple liquid distortion effect](https://cdn.jsdelivr.net/gh/sheryianscodingschool/sheryjs@main/media/effect1.gif) |
-| `2` | **Dynamic Distortion**: a more advanced, reactive distortion | ![Dynamic distortion effect](https://cdn.jsdelivr.net/gh/sheryianscodingschool/sheryjs@main/media/effect2.gif) |
-| `3` | **3D Wave/Wobble**: ripples like waves or wobbles like gelatin | ![3D wave and wobble effect](https://cdn.jsdelivr.net/gh/sheryianscodingschool/sheryjs@main/media/effect3.gif) |
-| `4` | **3D Wind**: sways as if moved by wind | ![3D wind effect](https://cdn.jsdelivr.net/gh/sheryianscodingschool/sheryjs@main/media/effect4.gif) |
-| `6` | **Perlin Noise**: many kinds of noise effects | ![Perlin noise effect](https://cdn.jsdelivr.net/gh/sheryianscodingschool/sheryjs@main/media/effect6.gif) |
-| `7` | **Cyber Squares**: retro square patterns | ![Cyber squares effect](https://cdn.jsdelivr.net/gh/sheryianscodingschool/sheryjs@main/media/effect7.gif) |
+| `1` or `5` | **Simple Liquid Distortion**: a liquid-like distortion, in two variants | ![Simple liquid distortion effect](./media/effect1.gif) |
+| `2` | **Dynamic Distortion**: a more advanced, reactive distortion | ![Dynamic distortion effect](./media/effect2.gif) |
+| `3` | **3D Wave/Wobble**: ripples like waves or wobbles like gelatin | ![3D wave and wobble effect](./media/effect3.gif) |
+| `4` | **3D Wind**: sways as if moved by wind | ![3D wind effect](./media/effect4.gif) |
+| `6` | **Perlin Noise**: many kinds of noise effects | ![Perlin noise effect](./media/effect6.gif) |
+| `7` | **Cyber Squares**: retro square patterns | ![Cyber squares effect](./media/effect7.gif) |
 
 ## Multiple Image Scroll Effect
 
-![Multiple image scroll effect](https://cdn.jsdelivr.net/gh/sheryianscodingschool/sheryjs@main/media/multi.gif)
+![Multiple image scroll effect](./media/multi.gif)
 
 Every 3D effect can scroll through several images. Put the images in a `div` and target the `div`:
 
@@ -221,7 +221,7 @@ Shery.imageEffect(".images", {
 
 ## Dynamic Gooey Effect
 
-![Gooey effect](https://cdn.jsdelivr.net/gh/sheryianscodingschool/sheryjs@main/media/gooey.gif)
+![Gooey effect](./media/gooey.gif)
 
 Add `gooey: true` to any 3D effect to reveal a second image under the mouse:
 
@@ -242,19 +242,19 @@ Shery.imageEffect(".images", {
 
 ## Dynamic Zoom Effect
 
-![Zoom effect](https://cdn.jsdelivr.net/gh/sheryianscodingschool/sheryjs@main/media/zoomer.gif)
+![Zoom effect](./media/zoomer.gif)
 
 Works with any 3D effect. Set `debug: true`, then tick `image zoomer` in the debug panel.
 
 ## Shape Controls
 
-![Shape controls](https://cdn.jsdelivr.net/gh/sheryianscodingschool/sheryjs@main/media/shape-controls.gif)
+![Shape controls](./media/shape-controls.gif)
 
 Round the corners, soften the edges or clip the shape of any 3D effect. Set `debug: true`, then open `Shape Control` in the debug panel.
 
 ## Debug Usage
 
-![Debug panel](https://cdn.jsdelivr.net/gh/sheryianscodingschool/sheryjs@main/media/debug.png)
+![Debug panel](./media/debug.png)
 
 Set `debug: true` to change a 3D effect live in the browser. To keep your changes, click **SAVE TO CLIPBOARD** and paste the result into `config`. Remove `debug` before you publish your site.
 
